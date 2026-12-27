@@ -23,23 +23,33 @@ import { UI } from './ui.js';
 import { loadPhotos, photoCount, syncPhotos } from './textures.js';
 import { I, initInput, pollInput, consume, requestLock, releaseLock, resetInput, isNative, nativeMsg } from './input.js';
 
+// px: Obergrenze der berechneten Bildpunkte. Ein 5K-Bildschirm hat 14,7 Millionen, das eingebaute Display eines 14-Zoll-MacBook Pro 5,9 Millionen;
+// ohne Grenze rechnet dieselbe Stufe am externen Bildschirm das Zweieinhalbfache und ruckelt.
 const QUALITY = {
-  low:    { name: 'low', pr: 1, shadows: false, shadowSize: 512, bloom: false, tex: 256, texBig: false, particles: 0.5, decals: 50, lights: 3, corpses: 5, aniso: 2, hrtf: false, ao: false },
-  medium: { name: 'medium', pr: 1.5, shadows: true, shadowSize: 1024, bloom: true, tex: 512, texBig: false, particles: 0.8, decals: 90, lights: 4, corpses: 8, aniso: 4, hrtf: false, ao: false },
-  high:   { name: 'high', pr: 2, shadows: true, shadowSize: 2048, bloom: true, tex: 512, texBig: true, particles: 1, decals: 140, lights: 6, corpses: 12, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.5 },
+  low:    { name: 'low', pr: 1, shadows: false, shadowSize: 512, bloom: false, tex: 256, texBig: false, particles: 0.5, decals: 50, lights: 3, corpses: 5, aniso: 2, hrtf: false, ao: false, px: 2.6e6 },
+  medium: { name: 'medium', pr: 1.5, shadows: true, shadowSize: 1024, bloom: true, tex: 512, texBig: false, particles: 0.8, decals: 90, lights: 4, corpses: 8, aniso: 4, hrtf: false, ao: false, px: 4.2e6 },
+  high:   { name: 'high', pr: 2, shadows: true, shadowSize: 2048, bloom: true, tex: 512, texBig: true, particles: 1, decals: 140, lights: 6, corpses: 12, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.5, px: 6.2e6 },
   // Ultra: volle Bildschirmauflösung bis 3-fach, auf gewöhnlichen Bildschirmen 1,5-fach überabgetastet, immer mit Kantenglättung, Verschattung in voller Auflösung, schärfere Lampenschatten
-  ultra:  { name: 'ultra', pr: 3, ss: 1.5, msaa: true, dynMin: 0.8, aoScale: 1, shadows: true, shadowSize: 4096, bloom: true, tex: 512, texBig: true, particles: 1.2, decals: 200, lights: 8, corpses: 16, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.7 },
+  ultra:  { name: 'ultra', pr: 3, ss: 1.5, msaa: true, dynMin: 0.6, px: 12.5e6, shadowEvery: true, aoScale: 1, shadows: true, shadowSize: 4096, bloom: true, tex: 512, texBig: true, particles: 1.2, decals: 200, lights: 8, corpses: 16, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.7 },
 };
 
 // Abschließender Bildeffekt: Farbsäume, Tonemapping, Vignette, Filmkorn, Treffer- und Säureschleier
 const FinalShader = {
-  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uDamage: { value: 0 }, uLow: { value: 0 }, uAcid: { value: 0 }, uHeal: { value: 0 }, uFade: { value: 1 }, uExposure: { value: 1.25 }, uVig: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) },
+  uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uDamage: { value: 0 }, uLow: { value: 0 }, uAcid: { value: 0 }, uHeal: { value: 0 }, uFade: { value: 1 }, uExposure: { value: 1.25 }, uVig: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uSrc: { value: new THREE.Vector2(1, 1) }, uUp: { value: 0 }, uSharp: { value: 0.55 },
     uWave: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1.78 }, uBlast: { value: 0 }, uFlash: { value: 0 }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSunT: { value: 1 }, uFlare: { value: 0 }, uStreak: { value: 0 }, uThr: { value: 1.3 }, uMotion: { value: new THREE.Vector2(0, 0) }, uCine: { value: 1 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uDamage, uLow, uAcid, uHeal, uFade, uExposure, uVig; uniform vec2 uRes; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uTime, uDamage, uLow, uAcid, uHeal, uFade, uExposure, uVig, uUp, uSharp; uniform vec2 uRes, uSrc; varying vec2 vUv;
     uniform vec4 uWave; uniform float uAspect, uBlast, uFlash, uSunT, uFlare, uStreak, uThr, uCine; uniform vec3 uSun, uSunCol; uniform vec2 uMotion;
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
+    // Hochrechnen auf die Auflösung des Bildschirms: bikubisch (Catmull-Rom) mit fünf Abfragen statt der weichen linearen Mischung
+    vec3 cubic(vec2 uv){
+      vec2 sp = uv * uSrc, tc = floor(sp - 0.5) + 0.5, f = sp - tc;
+      vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+      vec2 w12 = w1 + w2, t0 = (tc - 1.0) / uSrc, t3 = (tc + 2.0) / uSrc, t12 = (tc + w2 / w12) / uSrc;
+      vec3 c = texture2D(tDiffuse, vec2(t12.x, t0.y)).rgb * (w12.x * w0.y) + texture2D(tDiffuse, vec2(t0.x, t12.y)).rgb * (w0.x * w12.y) + texture2D(tDiffuse, t12).rgb * (w12.x * w12.y) + texture2D(tDiffuse, vec2(t3.x, t12.y)).rgb * (w3.x * w12.y) + texture2D(tDiffuse, vec2(t12.x, t3.y)).rgb * (w12.x * w3.y);
+      return c / (w12.x * w0.y + w0.x * w12.y + w12.x * w12.y + w3.x * w12.y + w12.x * w3.y);
+    }
     void main(){
       vec2 uv = vUv, asp = vec2(uAspect, 1.0);
       // Druckwelle einer Explosion: ein Ring, der das Bild dahinter wie heiße Luft bricht
@@ -47,10 +57,15 @@ const FinalShader = {
       vec2 c = uv - 0.5; float r2 = dot(c,c);
       vec2 wob = uAcid * 0.006 * vec2(sin(vUv.y*30.0+uTime*6.0), cos(vUv.x*26.0+uTime*5.0)); uv += wob; wob = vec2(0.0);
       float ab = (0.006 + uDamage*0.03 + uAcid*0.02 + uBlast*0.045) * r2;
-      vec3 col; col.r = texture2D(tDiffuse, uv + c*ab).r; col.g = texture2D(tDiffuse, uv).g; col.b = texture2D(tDiffuse, uv - c*ab).b;
-      // Nachschärfen: Abstand zum Mittel der vier Nachbarn, begrenzt, damit helle Kanten nicht ausfransen
-      vec2 px = 1.0 / uRes; vec3 nb = (texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb + texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb + texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb) * 0.25;
-      col = max(col + clamp(col - nb, -0.12, 0.12) * 0.55, 0.0);
+      // Die Szene wird mit so vielen Bildpunkten gerechnet, wie die Grafikkarte flüssig schafft (uSrc), und hier auf die Auflösung des Bildschirms gebracht:
+      // bikubisch hochgerechnet, auf den Wertebereich der Nachbarn begrenzt (keine Säume um Lampen), dann nachgeschärft.
+      vec2 px = 1.0 / uSrc; vec3 mid = texture2D(tDiffuse, uv).rgb;
+      vec3 n1 = texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb, n2 = texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb, n3 = texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb, n4 = texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb;
+      vec3 lo = min(mid, min(min(n1, n2), min(n3, n4))), hi = max(mid, max(max(n1, n2), max(n3, n4)));
+      vec3 col = uUp > 0.5 ? clamp(cubic(uv), lo, hi) : mid;
+      col = clamp(col + clamp(col - (n1 + n2 + n3 + n4) * 0.25, -0.14, 0.14) * uSharp, lo * 0.85, hi * 1.15 + 0.02);
+      // Farbsäume zum Bildrand hin: Rot und Blau leicht versetzt
+      col.r += texture2D(tDiffuse, uv + c*ab).r - mid.r; col.b += texture2D(tDiffuse, uv - c*ab).b - mid.b; col = max(col, 0.0);
       // Erschütterung: das Bild verwischt kurz strahlenförmig
       if (uBlast > 0.01) { vec3 acc = col; for (int i = 1; i <= 6; i++) acc += texture2D(tDiffuse, uv - c * (float(i) * 0.013 * uBlast)).rgb; col = mix(col, acc / 7.0, min(1.0, uBlast * 1.5)); }
       if (uCine > 0.5) {
@@ -83,15 +98,23 @@ const FinalShader = {
 };
 
 let renderer, scene, camera, composer, bloom, gtao, finalPass, worldPass, weaponPass, player, canvas;
-let last = 0, dyn = 1, frameAcc = 0, frameN = 0, dynT = 0, fade = 0, fadeTarget = 1, snapshot = null, menuT = 0, needsRender = true, pendingNext = null;
+// Leistungsregelung: misst die echte Bildzeit und nimmt erst die Auflösung, dann die Spiegelung zurück, bis 60 Bilder je Sekunde gehalten werden
+const FWD = new THREE.Vector3();
+const PERF = { hist: [], acc: 0, n: 0, worst: 0, t: 0, quiet: 2, wait: 10, since: 0, upAt: -99, reflOff: false, key: '', fps: 0, max: 0, showT: 0, w: 0, h: 0, dpr: 0 };
+let last = 0, dyn = 1, fade = 0, fadeTarget = 1, snapshot = null, menuT = 0, needsRender = true, pendingNext = null;
 
 function pickQuality() { const s = G.settings.quality; return QUALITY[s] || (G.touch ? QUALITY.medium : QUALITY.high); }
 
 function resize() {
-  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), pr = Math.min(Math.max(devicePixelRatio || 1, G.q.ss || 1), G.q.pr) * dyn;
-  renderer.setPixelRatio(pr); renderer.setSize(w, h, false); composer.setPixelRatio(pr); composer.setSize(w, h);
+  const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight), dpr = devicePixelRatio || 1;
+  const key = `${G.q.name}:${w}x${h}@${dpr}`; if (key !== PERF.key) { PERF.key = key; const m = (store('perf') || {})[key]; dyn = m ? clamp(m.d, G.q.dynMin || 0.55, 1) : 1; PERF.reflOff = !!(m && m.r); PERF.wait = 10; PERF.quiet = 2; PERF.acc = PERF.n = PERF.t = 0; } // je Bildschirm gemerkt: was dort zuletzt flüssig lief
+  // Ausgabe in der Auflösung des Bildschirms (höchstens 16 Millionen Bildpunkte), Szene in der Rechenauflösung: Obergrenze der Stufe mal Regelung
+  const out = Math.min(Math.max(dpr, G.q.ss || 1), G.q.pr, Math.sqrt(16e6 / (w * h))), pr = Math.max(0.5, Math.min(out, Math.sqrt((G.q.px || 1e9) / (w * h))) * dyn);
+  PERF.w = Math.round(w * pr); PERF.h = Math.round(h * pr); PERF.ow = Math.floor(w * out); PERF.oh = Math.floor(h * out); PERF.dpr = dpr; G.renderSize = [PERF.w, PERF.h];
+  if (renderer.getPixelRatio() !== out || canvas.width !== PERF.ow || canvas.height !== PERF.oh) { renderer.setPixelRatio(out); renderer.setSize(w, h, false); } // nur bei echter Änderung: das Neuanlegen des Ausgabebilds kostet selbst einen Aussetzer
+  composer.setPixelRatio(pr); composer.setSize(w, h);
   camera.aspect = w / h; camera.updateProjectionMatrix(); G.wCamera.aspect = w / h; G.wCamera.updateProjectionMatrix();
-  finalPass.uniforms.uRes.value.set(w * pr, h * pr); needsRender = true;
+  const U = finalPass.uniforms, k = pr / out; U.uRes.value.set(w * out, h * out); U.uSrc.value.set(Math.round(w * pr), Math.round(h * pr)); U.uUp.value = k < 0.985 ? 1 : 0; U.uSharp.value = 0.55 + Math.min(0.5, (1 - k) * 1.1); needsRender = true;
 }
 
 const msaa = () => (G.q.msaa || (G.q.name === 'high' && Math.min(devicePixelRatio || 1, G.q.pr) < 2) ? 4 : 0); // Kantenglättung der Zwischenbilder
@@ -103,7 +126,7 @@ function applyQuality() {
   Avatar.shadows(); if (player) { player.applyQuality(); if (G.level) player.flash.castShadow = player.wantShadow && !G.level.theme.moon; }
   scene.traverse(o => { if (o.material) { const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) m.needsUpdate = true; } });
   const smp = msaa(); for (const rt of [composer.renderTarget1, composer.renderTarget2]) if (rt.samples !== smp) { rt.samples = smp; rt.dispose(); }
-  syncPhotos(); dyn = 1; resize();
+  syncPhotos(); PERF.key = ''; resize();
 }
 
 function boot() {
@@ -130,7 +153,7 @@ function boot() {
   composer = new EffectComposer(renderer, rt);
   worldPass = new RenderPass(scene, camera); weaponPass = new RenderPass(G.wScene, G.wCamera); weaponPass.clear = false; weaponPass.clearDepth = true;
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.92); bloom.enabled = G.q.bloom;
-  finalPass = new ShaderPass(FinalShader);
+  finalPass = G.final = new ShaderPass(FinalShader);
   // Umgebungsverschattung: dunkelt Ecken, Fugen und Kontaktstellen ab. Durchsichtiges (Lichtkegel, Blutflecken, Leuchtpunkte) zählt nicht mit.
   gtao = new GTAOPass(scene, camera, 4, 4, undefined, { radius: 0.5, distanceExponent: 1.2, thickness: 1, scale: 1.15, samples: 10 }); gtao.enabled = G.q.ao; gtao.blendIntensity = 0.9;
   const fullSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => { const k = G.q.aoScale || 0.6; fullSize(Math.ceil(w * k), Math.ceil(h * k)); }; // weich genug für geringere Auflösung, spart Rechenzeit
@@ -154,10 +177,10 @@ function boot() {
   setTimeout(() => { buildMenuScene(); UI.loading(false); }, 60);
   requestAnimationFrame(loop);
   loadModels(); Weapons.loadModels(); loadPhotos(); loadProps(); // Figuren, Waffen und Fotomaterialien schon im Menü laden
-  window.__game = { G, startGame, beginPlay, En, Weapons, Avatar, setView, Audio, Grenades, FX, loadModels, modelCount, loadPhotos, photoCount, loadProps, propCount, prop }; // für Tests
+  window.__game = { perf: { P: PERF, feed: (raw) => govern(raw, true), get dyn() { return dyn; }, pace },  G, startGame, beginPlay, En, Weapons, Avatar, setView, Audio, Grenades, FX, loadModels, modelCount, loadPhotos, photoCount, loadProps, propCount, prop }; // für Tests
 }
 
-function clearLevel() { En.clear(); FX.reset(); Grenades.reset(); G.bt = 0; if (G.level) { G.level.dispose(); G.level = null; } UI.boss(false); UI.prompt(null); }
+function clearLevel() { En.clear(); FX.reset(); Grenades.reset(); G.bt = 0; if (G.level) { G.level.dispose(); G.level = null; } UI.boss(false); UI.prompt(null); UI.mark(null); }
 
 function buildMenuScene() {
   clearLevel(); G.diff = DIFFS[G.diffKey]; G.level = new Level(LEVELS.find(l => l.id === 'sanatorium') || LEVELS[0]); // Hintergrund des Hauptmenüs: Flur im Sanatorium
@@ -170,7 +193,7 @@ function startGame(index, fresh) {
   if (fresh) {
     player.fresh(); Weapons.reset();
     // Wer bei einem späteren Kapitel einsteigt, bekommt die bis dahin üblichen Waffen
-    const kit = [[], ['shotgun'], ['shotgun'], ['shotgun', 'smg'], ['shotgun', 'smg', 'rifle']][index] || [];
+    const kit = index > 0 ? ['shotgun', 'smg', 'rifle'] : []; // alle drei liegen im ersten Kapitel
     for (const id of kit) { const s = Weapons.state[id]; s.owned = true; s.reserve = Math.round(Weapons.defs[id].start * G.diff.ammo); }
     if (index > 0) { Weapons.state.pistol.reserve = 45; player.medkits = 2; }
     G.stats = null;
@@ -196,7 +219,7 @@ function loadLevel(index) {
   L.updateFlow(player.pos.x, player.pos.z); G.tension = 0; G.time = 0; G.shake = 0;
   snapshot = { w: Weapons.snapshot(), hp: player.hp, med: player.medkits };
   UI.objective(L.objective); Weapons.show(); UI.frame(0); resetInput();
-  player.update(0.016); needsRender = true; fade = 0; fadeTarget = 1;
+  player.update(0.016); needsRender = true; fade = 0; fadeTarget = 1; prewarm();
 }
 
 function beginPlay() { Audio.init(); Audio.resume(); UI.show(null); G.mode = 'play'; requestLock(); Audio.startAmbient(G.level.theme.city && !G.level.theme.rain ? 'cityday' : G.level.def.theme); last = performance.now() / 1000; UI.objective(G.level.objective, true); }
@@ -246,9 +269,40 @@ function cineFx(U, L, dt) {
   U.uStreak.value = on ? (L && L.theme.day ? 0.1 : 0.3) : 0; U.uThr.value = bloom.threshold + 0.35;
 }
 
+// Gleichmäßige Bildzeiten: die gemeldeten Zeitstempel schwanken um ein, zwei Millisekunden, obwohl der Bildschirm im festen Takt zeigt.
+// Liegt eine Bildzeit nah an einem Vielfachen des üblichen Takts, wird genau dieses Vielfache gerechnet – Bewegungen laufen dann ohne Zittern.
+function pace(raw) {
+  const h = PERF.hist; if (!(raw > 0) || raw > 0.25) return raw; h.push(raw); if (h.length > 15) h.shift(); if (h.length < 9) return raw;
+  const s = h.slice().sort((a, b) => a - b), med = s[s.length >> 1], k = Math.round(raw / med); return k >= 1 && k <= 3 && Math.abs(raw - k * med) < 0.22 * med ? k * med : raw;
+}
+// Alle anderthalb Sekunden: Ist das Bild zu langsam, sofort so weit zurücknehmen, wie die Messung verlangt. Wieder herauf geht es erst nach einer Wartezeit,
+// die sich verdoppelt, wenn der Versuch scheitert – sonst pendelt die Auflösung, und jede Umstellung kostet selbst einen Aussetzer.
+function govern(raw, test) {
+  const P = PERF, L = G.level; if (globalThis.__fixedRes && !test) return; if (L && L.refl) L.refl.visible = !P.reflOff; // __fixedRes: Schalter der Prüfwerkzeuge, deren Software-Renderer sonst sofort heruntergeregelt würde
+  if (!(raw > 0) || raw > 0.25) { P.acc = P.n = P.t = P.worst = 0; return; } if (P.quiet > 0) { P.quiet -= raw; return; }
+  P.acc += raw; P.n++; P.t += raw; P.since += raw; if (raw > P.worst) P.worst = raw; if (P.t < 1.5) return;
+  const avg = P.acc / P.n, dmin = G.q.dynMin || 0.55, goal = 1 / 60; P.fps = 1 / avg; P.max = P.worst; P.acc = P.n = P.t = P.worst = 0;
+  if ((devicePixelRatio || 1) !== P.dpr) { resize(); return; } // Fenster auf einen anderen Bildschirm gezogen
+  const hasRefl = !!(L && L.refl); let nd = dyn, nr = P.reflOff;
+  if (avg > 1 / 54) { // zu langsam
+    if (dyn > 0.8 + 1e-3 || (dyn > dmin + 1e-3 && (P.reflOff || !hasRefl))) nd = Math.max(dyn > 0.8 + 1e-3 && hasRefl && !P.reflOff ? 0.8 : dmin, Math.min(dyn - 0.08, dyn * Math.sqrt(goal / avg) * 0.97));
+    else if (hasRefl && !P.reflOff) nr = true;
+    if (nd !== dyn || nr !== P.reflOff) { if (P.since - P.upAt < 8) P.wait = Math.min(240, P.wait * 2); } P.good = 0;
+  } else if (avg < 1 / 58 && (P.good = (P.good || 0) + 1.5) > P.wait && (dyn < 1 || P.reflOff)) { // Luft nach oben: vorsichtig einen Schritt zurück
+    if (P.reflOff && dyn >= 0.8 - 1e-3) nr = false; else nd = Math.min(1, dyn + 0.08); P.upAt = P.since; P.good = 0;
+  }
+  if (nd !== dyn || nr !== P.reflOff) { const res = nd !== dyn; dyn = nd; P.reflOff = nr; const m = store('perf') || {}; m[P.key] = { d: +dyn.toFixed(2), r: nr ? 1 : 0 }; store('perf', m); if (res) resize(); P.quiet = 0.6; }
+}
+// Shader und Texturen schon beim Laden an die Grafikkarte geben, damit das erste Auftauchen im Spiel keinen Aussetzer kostet
+function prewarm() {
+  try {
+    const seen = new Set(); scene.traverse(o => { const ms = o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []; for (const m of ms) for (const k in m) { const t = m[k]; if (t && t.isTexture && t.image && !seen.has(t)) { seen.add(t); if (!t.isRenderTargetTexture && !t.isCompressedTexture) renderer.initTexture(t); } } });
+    renderer.setRenderTarget(composer.renderTarget1); renderer.compile(scene, camera); renderer.setRenderTarget(null); // im Zwischenbild der Bildkette: dort gelten andere Ausgabe-Einstellungen als auf dem Bildschirm
+  } catch (e) { renderer.setRenderTarget(null); }
+}
 function loop(tms) {
   requestAnimationFrame(loop);
-  const now = tms / 1000; let dt = Math.min(0.05, Math.max(0.001, now - last)); last = now;
+  const now = tms / 1000, raw = now - last; let dt = Math.min(0.05, Math.max(0.001, pace(raw))); last = now;
   if (G.slowmo) dt *= G.slowmo; // Zeitlupe, nur für die Bewegungsprobe (tools/motion.mjs)
   const rdt = dt; // Echtzeit, für Bildeffekte
   // Kurze Zeitlupe nach großen Explosionen: weich hinein und wieder heraus
@@ -265,7 +319,7 @@ function loop(tms) {
       else if (it.kind === 'exit') { completeLevel(); return; }
       else { UI.toast('Erst muss Probandin Null sterben.', 'warn'); Audio.deny(); }
     }
-    const f = camera.getWorldDirection(new THREE.Vector3()); Audio.listener(camera.position, f.x, f.y, f.z); Audio.update(dt, player.hp, G.bossFight);
+    const f = camera.getWorldDirection(FWD); Audio.listener(camera.position, f.x, f.y, f.z); Audio.update(dt, player.hp, G.bossFight);
     UI.frame(dt);
     if (player.dead && player.deadT > 2.1) { G.stats.deaths++; G.mode = 'dead'; releaseLock(); Audio.stopAmbient(); UI.show('dead'); }
     U.uDamage.value = player.hurtT; U.uLow.value = damp(U.uLow.value, player.hp < 35 ? 1 - player.hp / 35 : 0, 4, dt); U.uAcid.value = player.acidT; U.uHeal.value = player.healFx;
@@ -283,11 +337,8 @@ function loop(tms) {
   U.uTime.value = now; U.uFade.value = fade; cineFx(U, L, rdt);
   weaponPass.enabled = G.mode !== 'menu' && !player.dead && !G.tp; if (Avatar.e && (G.mode === 'menu' || !G.tp)) Avatar.e.root.visible = false; // im Hauptmenü und in der Ego-Ansicht keine Figur
   composer.render(dt);
-  // Dynamische Auflösung: hält die Bildrate auf schwächeren Geräten
-  if (G.mode === 'play') {
-    frameAcc += dt; frameN++; dynT += dt;
-    if (dynT > 2) { const avg = frameAcc / frameN; frameAcc = frameN = dynT = 0; let nd = dyn; const dmin = G.q.dynMin || 0.55; if (avg > 1 / 40 && dyn > dmin) nd = Math.max(dmin, dyn - 0.12); else if (avg < 1 / 57 && dyn < 1) nd = Math.min(1, dyn + 0.06); if (nd !== dyn) { dyn = nd; resize(); } }
-  }
+  if (G.mode === 'play') govern(raw);
+  if (G.settings.fps) { PERF.showT -= rdt; if (PERF.showT <= 0) { PERF.showT = 0.5; UI.perf(`${Math.round(PERF.fps || 1 / raw)} B/s · längstes Bild ${Math.round((PERF.max || raw) * 1000)} ms · gerechnet ${PERF.w}×${PERF.h}, gezeigt ${PERF.ow}×${PERF.oh} · ${G.q.name}${L.refl ? (PERF.reflOff ? ' · Spiegelung aus' : ' · Spiegelung an') : ''}`); } } else if (PERF.showT !== -1) { PERF.showT = -1; UI.perf(null); }
 }
 
 // Fortschritt über einen Seitenneuaufbau hinweg erhalten (z. B. wenn die Seite neu veröffentlicht wird)

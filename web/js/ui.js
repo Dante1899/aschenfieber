@@ -20,7 +20,7 @@ export const UI = {
     const s = G.settings, bind = (id, key, fmt, apply) => { const el = $(id), out = $(id + '-v'); el.value = s[key]; const upd = () => { s[key] = el.type === 'checkbox' ? el.checked : el.tagName === 'SELECT' ? el.value : +el.value; if (out) out.textContent = fmt ? fmt(s[key]) : s[key]; store('settings', s); apply && apply(s[key]); }; if (el.type === 'checkbox') el.checked = !!s[key]; el.addEventListener('input', upd); el.addEventListener('change', upd); if (out) out.textContent = fmt ? fmt(s[key]) : s[key]; };
     bind('set-sens', 'sens', v => v.toFixed(2) + '×'); bind('set-vol', 'volume', v => Math.round(v * 100) + ' %', v => Audio.setVolume(v)); bind('set-fov', 'fov', v => v + '°');
     $('set-test').addEventListener('click', () => { Audio.test(); $('set-test-hint').hidden = false; setTimeout(() => { $('set-test-v').textContent = Audio.state() === 'running' ? 'läuft' : 'gesperrt'; }, 400); });
-    bind('set-inv', 'invertY'); bind('set-tp', 'tp', null, () => handlers.view()); bind('set-cine', 'cine'); bind('set-q', 'quality', null, () => handlers.quality());
+    bind('set-inv', 'invertY'); bind('set-tp', 'tp', null, () => handlers.view()); bind('set-cine', 'cine'); bind('set-fps', 'fps'); bind('set-q', 'quality', null, () => handlers.quality());
     this.chapters();
   },
   setDiff(k) { G.diffKey = k; store('diff', k); document.querySelectorAll('.diff').forEach(b => b.classList.toggle('sel', b.dataset.k === k)); },
@@ -66,6 +66,12 @@ export const UI = {
   },
   hit(head, kill) { const h = $('hitm'); h.className = 'on' + (kill ? ' kill' : head ? ' head' : ''); hitT = 0.16; },
   damageDir(rel) { const d = document.createElement('i'); d.style.transform = `rotate(${-rel}rad)`; $('dmgdir').appendChild(d); dirs.push({ d, t: 1 }); },
+  // Leistungsanzeige oben rechts (Einstellung „Bildrate anzeigen“)
+  perf(text) { const e = $('perf'); e.hidden = !text; if (text) e.textContent = text; },
+  // Marke für eine Waffe in der Nähe: Lage in Prozent des Bildes, Entfernung in Metern
+  mark(label, x, y, dist, edge) { const m = $('wmark'); if (!label) { if (last.mark) { last.mark = null; m.classList.remove('on'); } return; }
+    if (!last.mark) m.classList.add('on'); const text = `${label} · ${dist} m`; if (last.mark !== text) { last.mark = text; $('wmark-text').textContent = text; }
+    m.style.left = x.toFixed(1) + '%'; m.style.top = y.toFixed(1) + '%'; m.classList.toggle('edge', !!edge); },
   prompt(label) { const p = $('prompt'); if (last.prompt !== label) { last.prompt = label; p.classList.toggle('on', !!label); if (label) $('prompt-text').textContent = label; document.body.classList.toggle('can-interact', !!label); } },
   boss(on, name) { $('boss').classList.toggle('on', !!on); if (name) $('boss-name').textContent = name; if (on) this.bossHp(1); },
   bossHp(f) { $('boss-bar').style.transform = `scaleX(${f})`; },

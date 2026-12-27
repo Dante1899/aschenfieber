@@ -46,7 +46,7 @@ export function buildReflection(level, cells) {
   const pos = new Float32Array(cells.length * 18); let o = 0;
   for (const [c, r] of cells) { const x0 = c * CELL, x1 = x0 + CELL, y0 = -r * CELL, y1 = y0 - CELL; pos.set([x0, y0, 0, x0, y1, 0, x1, y1, 0, x0, y0, 0, x1, y1, 0, x1, y0, 0], o); o += 18; } // liegt in der XY-Ebene und wird flach gelegt
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.computeBoundingSphere();
-  const size = G.renderer.getDrawingBufferSize(new THREE.Vector2()), w = Math.max(256, Math.round(size.x * q.refl)), h = Math.max(144, Math.round(size.y * q.refl));
+  const size = G.renderSize || [1280, 720], w = Math.max(256, Math.round(size[0] * q.refl)), h = Math.max(144, Math.round(size[1] * q.refl)); // Rechenauflösung der Szene, nicht die des Bildschirms
   const m = new Reflector(geo, { textureWidth: w, textureHeight: h, clipBias: 0.003, shader: SHADER, multisample: 0 });
   const rt = m.getRenderTarget(); rt.texture.generateMipmaps = true; rt.texture.minFilter = THREE.LinearMipmapLinearFilter;
   m.material.transparent = true; m.material.depthWrite = false; m.material.polygonOffset = true; m.material.polygonOffsetFactor = -2; m.material.polygonOffsetUnits = -2;

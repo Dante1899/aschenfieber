@@ -7,7 +7,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'web'
 const server = http.createServer((req, res) => { const p = path.join(root, decodeURIComponent(req.url.split('?')[0])); fs.readFile(p, (e, d) => { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript' }[path.extname(p)] || 'application/octet-stream' }); res.end(d); }); }).listen(0);
 await new Promise(r => server.on('listening', r));
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await b.newPage({ viewport: { width: 960, height: 540 } }); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
+const page = await b.newPage({ viewport: { width: 960, height: 540 } }); await page.addInitScript(() => { window.__fixedRes = true; }); const errs = []; page.on('pageerror', e => errs.push(String(e))); page.on('console', m => { if (m.type() === 'error') errs.push(m.text().slice(0, 200)); });
 let fails = 0; const ok = (name, good, info = '') => { console.log((good ? 'OK   ' : 'FEHL ') + name + (info ? '  ' + info : '')); if (!good) fails++; };
 await page.goto(`http://localhost:${server.address().port}/index.html`); await page.waitForFunction(() => window.__game && window.__game.G.level, null, { timeout: 240000 });
 await page.evaluate(() => { const e = document.getElementById('set-q'); e.value = 'high'; e.dispatchEvent(new Event('change', { bubbles: true })); window.__game.G.settings.tod = 'night'; });

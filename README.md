@@ -3,6 +3,8 @@
 Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für iOS, iPadOS und macOS.
 Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
 Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise bei Tag, in der Abenddämmerung oder in einer Regennacht.
+Dort liegen vier Waffen: eine Schrotflinte wenige Schritte vom Start, Maschinenpistole und Sturmgewehr auf dem Weg über den Platz,
+eine zweite Schrotflinte vor dem Sanitätszelt. Jede steht unter einer Lichtsäule; eine Marke im Bild zeigt Richtung und Entfernung der nächsten, die noch fehlt.
 Danach geht es ins Sanatorium Kaltenbrunn: Ostflügel, Kanäle, Labor und Garten mit dem Endgegner.
 
 Das Spiel ist in Webtechnik geschrieben (Three.js/WebGL, WebAudio) und läuft
@@ -144,6 +146,7 @@ node tools/test.mjs 0            Rauchtest mit Bildschirmfotos (Kapitel 0–4, -
 node tools/audio.mjs             Ton: kommt in Menü, Spiel, nach Pause und Neuversuch ein Signal an?
 node tools/mix.mjs               Abmischung: Pegel jedes einzelnen Klangs
 node tools/klangtest.mjs         Klangtest im Menü: jede Schaltfläche, jedes Musikstück
+node tools/leistung.mjs          Leistungsregelung: Bildpunkt-Obergrenze, Zurücknehmen und Wiederanheben der Auflösung, Bildraten-Anzeige
 node tools/spiegel.mjs [Ordner]  Spiegelnder Boden auf Stufe Hoch: gebaut, gefüllt, fehlerfrei (der Ablauftest läuft ohne Spiegelschicht,
                                  weil der Software-Renderer der Prüfumgebung sie nur sehr langsam zeichnet; REFL=1 schaltet sie dort ein)
 node tools/test-desktop.mjs <Programm>   Desktop-Hülle an einem Linux-Bau (siehe „Windows-Fassung bauen“)
@@ -239,6 +242,14 @@ Die Skripte brauchen Playwright mit Chromium.
   Schichten aufgebaut, erreichen aber nicht die Qualität echter Aufnahmen.
 - Ton auf iPhone und iPad: Das Spiel meldet sich als Wiedergabe an, damit es auch bei aktivem Stummschalter
   klingt. Auf einem echten Gerät ist das nicht geprüft. Unter *Einstellungen → Ton prüfen* gibt es einen Testton.
+- Bildrate und Schärfe: Das Bild wird immer in der Auflösung des Bildschirms ausgegeben. Die Szene selbst wird mit
+  begrenzter Bildpunktzahl gerechnet (Niedrig 2,6 · Mittel 4,2 · Hoch 6,2 · Ultra 12,5 Millionen) und im letzten Schritt
+  bikubisch hochgerechnet und nachgeschärft. Eine Regelung misst die Bildzeit: unter etwa 54 Bildern je Sekunde nimmt sie
+  die Rechenauflösung zurück (bis 55 %, Ultra 60 %) und schaltet dazwischen die Spiegelung ab; herauf geht es erst nach
+  10 flüssigen Sekunden, nach einem gescheiterten Versuch doppelt so lange. Das Ergebnis wird je Bildschirm gemerkt.
+  Schattenbilder von Sonne/Mond und Lampen werden abwechselnd erneuert (Ultra: jedes Bild). *Einstellungen → Bildrate anzeigen*
+  zeigt Bilder je Sekunde, das längste Bild und beide Auflösungen. Auf echter Hardware ist das nicht gemessen – die
+  Prüfumgebung hat keine Grafikkarte; `tools/leistung.mjs` prüft nur die Regelung mit vorgegebenen Bildzeiten.
 - Bildqualität: *Ultra* rendert in voller Bildschirmauflösung (bis 3-fach, auf gewöhnlichen Bildschirmen 1,5-fach
   überabgetastet) mit Kantenglättung und Verschattung in voller Auflösung; es ist für Rechner mit eigener
   Grafikkarte gedacht. 2K-Texturen und Relieftiefe gibt es auf *Hoch* und *Ultra* (auf Touch-Geräten 2K nur auf *Ultra*).

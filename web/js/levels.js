@@ -5,6 +5,7 @@
 //  1 2 9 Hinterhalt-Spawnpunkte (Gruppen)
 //  a Pistolenmunition   h Schrot   m MP-Munition   f Gewehrmunition   g Magnum   + Verbandskasten   * Handgranate
 //  S Schrotflinte   M Maschinenpistole   A Sturmgewehr   X Revolver
+//  (Waffen stehen auf einem Sockel unter einer Lichtsäule; die nächste, die noch fehlt, zeigt eine Marke im Bild)
 //  L Lampe   l flackernde Lampe   e Warnleuchte   n Dokument
 //  c Kiste   o Explosivfass   T Tisch/Liege   p Säule   t Baum   q Grabstein
 //  Nur Ausstattung (dressing.js): C Auto   V Rettungswagen   W brennendes Wrack   K Betonsperre   G Marktstand   Z Sanitätszelt   F Brunnen   J Turm (im Mauerwerk)

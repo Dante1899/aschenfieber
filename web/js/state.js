@@ -7,7 +7,7 @@ export const G = {
   renderer: null, scene: null, camera: null, wScene: null, wCamera: null,
   level: null, player: null, enemies: [], projectiles: [],
   time: 0, mode: 'boot', diffKey: 'normal', diff: null, levelIndex: 0,
-  settings: { sens: 1, volume: 0.8, quality: 'auto', invertY: false, fov: 74, tod: 'day', tp: false, cine: true },
+  settings: { sens: 1, volume: 0.8, quality: 'auto', invertY: false, fov: 74, tod: 'day', tp: false, cine: true, fps: false },
   q: null,            // aktive Qualitätsstufe
   touch: false,       // Touch-Steuerung aktiv
   stats: null,

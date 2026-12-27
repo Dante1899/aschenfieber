@@ -29,6 +29,7 @@ const THEMES = {
 const HOUSE = [[1, 0.9, 0.7], [0.95, 0.78, 0.7], [0.82, 0.9, 0.8], [0.8, 0.86, 0.95], [1, 0.97, 0.9], [0.9, 0.82, 0.62], [0.75, 0.75, 0.74]];
 const AMMO = { a: ['pistol', 15, 'Pistolenmunition 9 mm'], h: ['shotgun', 6, 'Schrotpatronen Kal. 12'], m: ['smg', 30, 'MP-Munition 9 mm'], f: ['rifle', 30, 'Gewehrmunition 5,56 mm'], g: ['magnum', 6, 'Magnum-Patronen .44'] };
 const GUNS = { S: 'shotgun', M: 'smg', A: 'rifle', X: 'magnum' };
+const MARK = new THREE.Vector3();
 const KEYNAME = { x: 'Rote Schlüsselkarte', y: 'Blaue Schlüsselkarte' }, KEYCOL = { x: 0xff2a1a, y: 0x2a7bff };
 const isWallCh = (ch) => ch === '#' || ch === '%';
 
@@ -200,12 +201,12 @@ export class Level {
     this.shSlots = [];
     if (q.shadows && !T.moon) for (let i = 0; i < (q.name === 'high' ? 2 : 1); i++) {
       const s = new THREE.SpotLight(T.lamp, 0, 11, 1.2, 0.7, 1.4); s.castShadow = true; s.shadow.mapSize.set(q.shadowSize / 2, q.shadowSize / 2); s.shadow.camera.near = 0.3; s.shadow.camera.far = 9; s.shadow.bias = -0.002; s.shadow.normalBias = 0.04;
-      g.add(s, s.target); this.shSlots.push({ L: s, lamp: null, k: 0 });
+      g.add(s, s.target); s.shadow.autoUpdate = false; s.shadow.needsUpdate = true; this.shSlots.push({ L: s, lamp: null, k: 0 });
     }
     if (T.moon) {
       this.sunDir = new THREE.Vector3(...(T.sunDir || [22, 46, 14])).normalize(); this.sunI = T.sunI || 1.3;
       this.moon = new THREE.DirectionalLight(T.sunCol || 0x8ea6d6, this.sunI); this.moon.position.copy(this.sunDir).multiplyScalar(60); g.add(this.moon, this.moon.target);
-      if (q.shadows) { this.moon.castShadow = true; const s = this.moon.shadow; { const n = Math.min(q.shadowSize * 2, 4096); s.mapSize.set(n, n); } const ext = T.sky ? 34 : 26; s.camera.left = s.camera.bottom = -ext; s.camera.right = s.camera.top = ext; s.camera.near = 8; s.camera.far = 150; s.bias = -0.0015; s.normalBias = 0.06; }
+      if (q.shadows) { this.moon.castShadow = true; const s = this.moon.shadow; { const n = Math.min(q.shadowSize * 2, 4096); s.mapSize.set(n, n); } const ext = T.sky ? 34 : 26; s.camera.left = s.camera.bottom = -ext; s.camera.right = s.camera.top = ext; s.camera.near = 8; s.camera.far = 150; s.bias = -0.0015; s.normalBias = 0.06; s.autoUpdate = false; s.needsUpdate = true; this.shR = new THREE.Vector3(0, 1, 0).cross(this.sunDir).normalize(); this.shU = new THREE.Vector3().crossVectors(this.sunDir, this.shR); this.shTex = 2 * ext / s.mapSize.x; }
       const ms = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), color: 0xcfdcff, fog: false, depthWrite: false, transparent: true })); ms.scale.set(46, 46, 1); ms.visible = !T.sky; this.moonSprite = ms; g.add(ms);
       // Geröll als Bodendetail
       if (!T.city) {
@@ -297,6 +298,8 @@ export class Level {
     } else if (GUNS[ch]) {
       const m = G.weapons.buildModel(GUNS[ch]); m.position.y = 0.95; m.rotation.z = 0.25; m.scale.setScalar(1.15); grp.add(m); y = 0.95; color = 0xfff0c0; label = G.weapons.defs[GUNS[ch]].name;
       this.cyl(0.22, 0.26, 0.75, mat('wood'), 0, 0.375, 0, grp, 8);
+      // Lichtsäule: macht die Waffe über den Platz hinweg sichtbar
+      for (const [r0, r1, h, op] of [[0.05, 0.11, 9, 0.5], [0.16, 0.42, 6.5, 0.1]]) { const beam = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, 14, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); beam.position.y = 1.2 + h / 2; grp.add(beam); }
     }
     const halo = this.glow(color, 0, y + 0.05, 0, KEYNAME[ch] || GUNS[ch] ? 1.3 : 0.8, 0.3); grp.add(halo);
     this.pickups.push({ ch, x, z, grp, spin: !!(KEYNAME[ch] || GUNS[ch]), taken: false, label, dropped, t: rand(6) });
@@ -507,6 +510,15 @@ export class Level {
     return kills;
   }
   explode(x, z) { return this.blast(new THREE.Vector3(x, 0.6, z), { r: 6.5, dmg: 320, self: 75, src: 'barrel' }); }
+  // Bildschirmmarke für die nächste Waffe, die der Spieler noch nicht besitzt (bis 90 m); am Bildrand, wenn sie außerhalb des Blickfelds liegt
+  markWeapon(pl) {
+    let best = null, bd = 90; for (const p of this.pickups) { if (p.taken || !GUNS[p.ch] || G.weapons.state[GUNS[p.ch]].owned) continue; const d = Math.hypot(p.x - pl.pos.x, p.z - pl.pos.z); if (d < bd) { bd = d; best = p; } }
+    if (!best || bd < 2.5 || !G.ui.mark) { G.ui.mark && G.ui.mark(null); return; }
+    const cam = G.camera, v = MARK.set(best.x, 1.7, best.z).applyMatrix4(cam.matrixWorldInverse), behind = v.z > -0.1; v.applyMatrix4(cam.projectionMatrix); let x = v.x, y = v.y;
+    if (behind) { x = -x; y = -y; } let edge = behind || Math.abs(x) > 0.9 || Math.abs(y) > 0.8;
+    if (edge) { const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, 1e-3); x /= k; y /= k; if (behind) y = Math.min(y, 0); }
+    G.ui.mark(G.weapons.defs[GUNS[best.ch]].short, 50 + x * 50, 50 - y * 50, Math.round(bd), edge);
+  }
   drop(x, z, generous) { // Beute: Munition für vorhandene Waffen oder selten ein Verbandskasten
     const own = G.weapons.owned().filter(id => id !== 'knife'), map = { pistol: 'a', shotgun: 'h', smg: 'm', rifle: 'f', magnum: 'g' };
     const q = Math.random(), ch = q < (generous ? 0.25 : 0.12) ? '+' : q > (generous ? 0.86 : 0.93) && Grenades.n < GRENADE.max ? '*' : map[pick(own)]; this.addPickup(ch, x + rand(-0.3, 0.3), z + rand(-0.3, 0.3), true);
@@ -534,6 +546,7 @@ export class Level {
       if (!d.opening && d.open === 0 && Math.abs(pl.pos.x - d.x) < 2.1 && Math.abs(pl.pos.z - d.z) < 2.1) this.openDoor(d, true);
       if (d.opening) { d.open = Math.min(1, d.open + dt / 0.9); d.slab.position.x = smooth(0, 1, d.open) * (CELL - 0.08); if (d.open >= 0.85) this.flowDirty = true; if (d.open >= 1) d.opening = false; }
     }
+    this.markWeapon(pl);
     for (const p of this.pickups) {
       if (p.taken) continue; p.t += dt;
       if (p.spin) { p.grp.rotation.y += dt * 1.4; }
@@ -544,7 +557,9 @@ export class Level {
     this.updateLamps(dt, pl.pos.x, pl.pos.z); this.dress.update(dt);
     if (this.exit) { const on = !this.bossAlive; this.exit.mat.emissiveIntensity = on ? 1.6 + Math.sin(t * 3) * 0.8 : 0.1; this.exit.glow.material.opacity = on ? 0.25 : 0.03; }
     if (T.moon) {
-      const sd = this.sunDir; this.moon.target.position.set(pl.pos.x, 0, pl.pos.z); this.moon.position.set(pl.pos.x + sd.x * 60, sd.y * 60, pl.pos.z + sd.z * 60); this.moonSprite.position.set(pl.pos.x + 130, 150, pl.pos.z + 85);
+      // Das Schattenbild folgt dem Spieler in ganzen Bildpunkt-Schritten: so flimmern die Schattenkanten beim Gehen nicht
+      const sd = this.sunDir, tp = this.moon.target.position.set(pl.pos.x, 0, pl.pos.z); if (this.shR) { const k = this.shTex, a = tp.dot(this.shR), b = tp.dot(this.shU); tp.addScaledVector(this.shR, Math.round(a / k) * k - a).addScaledVector(this.shU, Math.round(b / k) * k - b); }
+      this.moon.position.set(tp.x + sd.x * 60, tp.y + sd.y * 60, tp.z + sd.z * 60); this.moonSprite.position.set(pl.pos.x + 130, 150, pl.pos.z + 85);
       if (this.sky) { this.sky.position.set(pl.pos.x, 1.6, pl.pos.z); this.sky.material.uniforms.uT.value = t; }
       this.lightning -= dt; if (T.rain && this.lightning <= 0) { this.lightning = rand(9, 22); this.flashT = 0.45; setTimeout(() => Audio.thunder(), rand(300, 1800)); }
       let f = 0; if (this.flashT > 0) { this.flashT -= dt; f = (this.flashT > 0.36 || (this.flashT < 0.26 && this.flashT > 0.16)) ? 1 : 0.15; }
@@ -559,6 +574,9 @@ export class Level {
   // Lampen: flackern, und die nächstgelegenen bekommen echte Lichtquellen aus dem Pool
   updateLamps(dt, px, pz) {
     const t = G.time;
+    // Schattenbilder abwechselnd erneuern: Sonne oder Mond in den geraden, Lampen in den ungeraden Bildern (Stufe Ultra: jedes Bild).
+    // Die Welt steht still, nur Figuren bewegen sich – ihr Schatten läuft dann ein Bild nach, was nicht auffällt, aber viel Rechenzeit spart.
+    { const n = this.shTick = (this.shTick || 0) + 1, all = !!G.q.shadowEvery || n < 4; if (this.moon && this.moon.castShadow) this.moon.shadow.needsUpdate = all || (n & 1) === 0; for (const s of this.shSlots) s.L.shadow.needsUpdate = all || (n & 1) === 1; }
     for (const l of this.lamps) {
       let v = 1;
       if (l.flicker) { l.dark -= dt; if (l.dark > 0) v = 0.05; else { v = 0.75 + 0.25 * Math.sin(t * 31 + l.ph) * Math.sin(t * 7.3 + l.ph); if (Math.random() < dt * 0.8) l.dark = rand(0.05, 0.5); } }
