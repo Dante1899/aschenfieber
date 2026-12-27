@@ -1,6 +1,10 @@
 # Aschenfieber
 
-Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für iOS, iPadOS und macOS.
+Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS und iPadOS.
+
+**Spielen:** [Windows-Fassung herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/releases/latest/download/Aschenfieber-Windows-x64.zip) ·
+[Anleitung zum Herunterladen und Installieren](INSTALLATION.md) (Windows, Mac, iPhone, iPad)
+
 Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
 Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise bei Tag, in der Abenddämmerung oder in einer Regennacht.
 Dort liegen vier Waffen: eine Schrotflinte wenige Schritte vom Start, Maschinenpistole und Sturmgewehr auf dem Weg über den Platz,
@@ -46,11 +50,11 @@ npm install
 node tools/build.mjs
 ```
 
-Der Bau legt drei Dateien in `apple/Aschenfieber/Game/`: `index.html` (das Spiel), `assets.js` (alle Modelle,
-eingebettet, rund 12 MB) und `LIZENZEN.md`. Der Ordner ist im Xcode-Projekt als Ganzes eingebunden.
+Der Bau legt drei Dateien in `apple/Aschenfieber/Game/`: `index.html` (das Spiel), `assets.js` (alle Modelle, Texturen, Töne und Musik,
+eingebettet, rund 64 MB) und `LIZENZEN.md`. Der Ordner ist im Xcode-Projekt als Ganzes eingebunden.
 
-**Stand:** Die Swift-Hülle und das Xcode-Projekt wurden ohne Mac geschrieben und noch nie kompiliert.
-Geprüft ist nur, dass die Projektdatei syntaktisch gültig ist und alle Verweise auflösen.
+**Stand:** Die Swift-Hülle und das Xcode-Projekt wurden ohne Mac geschrieben und in der Entwicklungsumgebung nie kompiliert.
+Nach Rückmeldung läuft das Projekt auf einem Mac; iPhone und iPad sind ungeprüft.
 
 ## Windows-Fassung bauen
 
@@ -64,6 +68,7 @@ node tools/build-windows.mjs     → dist/Aschenfieber-win32-x64/  und  dist/Asc
 ```
 
 - Weitergeben: das ZIP verschicken oder hochladen; entpacken, `Aschenfieber.exe` starten. Eine Installation ist nicht nötig.
+  Das fertige ZIP liegt nicht im Repository (größer als GitHubs Grenze von 100 MB je Datei), sondern als Anhang unter *Releases*.
 - Das Programm ist **nicht signiert**. Windows zeigt beim ersten Start die SmartScreen-Warnung
   („Weitere Informationen“ → „Trotzdem ausführen“). Ohne Warnung geht es nur mit einem gekauften Signatur-Zertifikat.
 - Start im Vollbild; F11 oder Alt+Eingabe schaltet um, `Aschenfieber.exe --fenster` startet im Fenster.
