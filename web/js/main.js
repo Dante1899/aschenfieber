@@ -158,7 +158,7 @@ function boot() {
   gtao = new GTAOPass(scene, camera, 4, 4, undefined, { radius: 0.5, distanceExponent: 1.2, thickness: 1, scale: 1.15, samples: 10 }); gtao.enabled = G.q.ao; gtao.blendIntensity = 0.9;
   const fullSize = gtao.setSize.bind(gtao); gtao.setSize = (w, h) => { const k = G.q.aoScale || 0.6; fullSize(Math.ceil(w * k), Math.ceil(h * k)); }; // weich genug für geringere Auflösung, spart Rechenzeit
   const hideSolid = gtao.overrideVisibility.bind(gtao);
-  gtao.overrideVisibility = () => { hideSolid(); scene.traverse(o => { const m = o.material; if (o.isSprite || (m && !Array.isArray(m) && m.transparent && !m.depthWrite)) o.visible = false; }); };
+  gtao.overrideVisibility = () => { hideSolid(); scene.traverse(o => { const m = o.material; if (o.isSprite || (m && !Array.isArray(m) && ((m.transparent && !m.depthWrite) || m.alphaTest > 0))) o.visible = false; }); }; // ausgestanzte Flächen (Laub, Gras, Zäune) zählten sonst als volle Rechtecke und würfen dunkle Höfe
   composer.addPass(worldPass); composer.addPass(gtao); composer.addPass(weaponPass); composer.addPass(bloom); composer.addPass(finalPass);
   G.post = finalPass.uniforms; G.gtao = gtao;
 

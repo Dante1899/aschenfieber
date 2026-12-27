@@ -313,6 +313,40 @@ export function texSet(name) {
   const t = build(size, 1000 + name.length * 77 + name.charCodeAt(0) * 13, DEFS[name] || DEFS[FALLBACK[name]], name === 'skin' || name === 'cloth' ? 1.5 : 2.4);
   cache.set(name, t); return t;
 }
+// Flächenleben: große Flächen wirken in echt nie gleichmäßig. Jede Wand-, Boden- und Deckenfläche bekommt im Weltraster
+// weiche Helligkeitsflecken, wechselnden Glanz und – an Wänden – einen Schmutzrand über dem Boden. Klinikwände tragen
+// zusätzlich den zweifarbigen Anstrich alter Krankenhäuser: unten glänzende Ölfarbe, darüber Kalkputz, dazwischen ein Strich.
+//   v Stärke der Flecken, s Maßstab (1/m), g Schmutzrand, dado [r, g, b, Höhe in m]
+const SURF = { cobble: { v: 0.2, s: 0.1 }, ground: { v: 0.24, s: 0.14 }, lawn: { v: 0.2, s: 0.16 }, concrete: { v: 0.2, s: 0.32, g: 0.3 }, tiles: { v: 0.13, s: 0.36 }, labfloor: { v: 0.1, s: 0.3 },
+  plaster: { v: 0.15, s: 0.55, g: 0.45, dado: [0.6, 0.71, 0.62, 1.32] }, brick: { v: 0.16, s: 0.4, g: 0.35 }, panel: { v: 0.08, s: 0.45, g: 0.25 }, ceiling: { v: 0.16, s: 0.45 }, labceil: { v: 0.07, s: 0.4 },
+  rock: { v: 0.16, s: 0.25, g: 0.25 }, stone: { v: 0.15, s: 0.3, g: 0.3 }, facade: { v: 0.1, s: 0.22, g: 0.35 }, sandstone: { v: 0.12, s: 0.26, g: 0.3 } };
+const SURF_PARS = `
+varying vec3 vWPos; varying vec3 vWN; uniform vec3 uSurf; uniform vec4 uDado; uniform sampler2D uSurfTex;
+`;
+const SURF_MAP = `
+	float sWall = 1.0 - smoothstep(0.35, 0.75, abs(vWN.y)); vec2 sUv = mix(vWPos.xz, vec2(vWPos.x + vWPos.z, vWPos.y), sWall) * uSurf.y;
+	vec4 sA = texture2D(uSurfTex, sUv * 0.125), sB = texture2D(uSurfTex, sUv * 0.029 + 0.37);
+	float sN = sA.r * 0.62 + sB.g * 0.38, sRough = mix(0.84, 1.1, sA.b);
+	diffuseColor.rgb *= 1.0 + (sN - 0.5) * 2.0 * uSurf.x;
+	diffuseColor.rgb *= 1.0 - 0.55 * sWall * uSurf.z * smoothstep(1.0, 0.0, vWPos.y) * (0.4 + 0.95 * sB.a);
+	if (uDado.w > 0.0 && sWall > 0.5) { float dl = vWPos.y - uDado.w; if (dl < 0.0) { diffuseColor.rgb *= uDado.rgb; sRough *= 0.6; } diffuseColor.rgb *= 1.0 - 0.45 * (1.0 - smoothstep(0.012, 0.03, abs(dl - 0.02))); }
+`;
+// Kachelbares Rauschen in vier unabhängigen Kanälen (zwei Oktaven), einmal berechnet
+let surfTex = null;
+function surfNoise() {
+  if (surfTex) return surfTex; const N = 256, d = new Uint8Array(N * N * 4);
+  const hash = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + s * 982451653) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const vn = (x, y, P, s) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), w = (a) => ((a % P) + P) % P; const a = hash(w(xi), w(yi), s), b = hash(w(xi + 1), w(yi), s), c = hash(w(xi), w(yi + 1), s), e = hash(w(xi + 1), w(yi + 1), s); return a + (b - a) * u + (c - a) * v + (a - b - c + e) * u * v; };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (let ch = 0; ch < 4; ch++) { const v = vn(x / 32, y / 32, 8, ch * 7 + 1) * 0.6 + vn(x / 12.8, y / 12.8, 20, ch * 7 + 3) * 0.28 + vn(x / 5.12, y / 5.12, 50, ch * 7 + 5) * 0.12; d[(y * N + x) * 4 + ch] = Math.round(255 * Math.max(0, Math.min(1, (v - 0.5) * 1.7 + 0.5))); }
+  surfTex = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); surfTex.wrapS = surfTex.wrapT = THREE.RepeatWrapping; surfTex.magFilter = THREE.LinearFilter; surfTex.minFilter = THREE.LinearMipmapLinearFilter; surfTex.generateMipmaps = true; surfTex.needsUpdate = true; return surfTex;
+}
+function surface(sh, m) {
+  Object.assign(sh.uniforms, m.userData.surf);
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWN;')
+    .replace('#include <project_vertex>', '#include <project_vertex>\n\t{ vec4 sP = vec4( transformed, 1.0 ); vec3 sNrm = objectNormal;\n#ifdef USE_INSTANCING\n\tsP = instanceMatrix * sP; sNrm = mat3( instanceMatrix ) * sNrm;\n#endif\n\tvWPos = ( modelMatrix * sP ).xyz; vWN = normalize( mat3( modelMatrix ) * sNrm ); }');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_pars_fragment>', '#include <clipping_planes_pars_fragment>\n' + SURF_PARS)
+    .replace('#include <map_fragment>', '#include <map_fragment>\n' + SURF_MAP).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = clamp( roughnessFactor * sRough, 0.04, 1.0 );');
+}
 const matCache = new Map();
 export function mat(name, opts = {}) {
   const key = name + JSON.stringify(opts);
@@ -320,7 +354,9 @@ export function mat(name, opts = {}) {
   const t = texSet(name);
   const m = new THREE.MeshStandardMaterial({ map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, roughness: 1, metalness: 0, ...opts });
   if (PHOTO[name]) { if (!users.has(name)) users.set(name, []); users.get(name).push(m); }
-  if (HEIGHT[PHOTO[name]] && !opts.transparent) { m.userData.par = { uHeight: { value: null }, uPar: { value: HEIGHT[PHOTO[name]] } }; m.onBeforeCompile = (sh) => parallax(sh, m); setPar(m, name); }
+  const sf = !opts.transparent && SURF[name]; if (sf) m.userData.surf = { uSurf: { value: new THREE.Vector3(sf.v, sf.s, sf.g || 0) }, uDado: { value: new THREE.Vector4(...(sf.dado || [1, 1, 1, 0])) }, uSurfTex: { value: surfNoise() } };
+  const par = HEIGHT[PHOTO[name]] && !opts.transparent; if (par) m.userData.par = { uHeight: { value: null }, uPar: { value: HEIGHT[PHOTO[name]] } };
+  if (sf || par) { m.onBeforeCompile = (sh) => { if (sf) surface(sh, m); if (par) parallax(sh, m); }; m.customProgramCacheKey = () => (sf ? 's' : '') + (par ? 'p' : ''); if (par) setPar(m, name); }
   matCache.set(key, m); return m;
 }
 

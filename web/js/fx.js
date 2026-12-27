@@ -6,36 +6,65 @@ import { lib, sever } from './anatomy.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const VS = `
-attribute vec4 pcolor; attribute float psize; varying vec4 vC;
+attribute vec4 pcolor; attribute float psize; attribute vec2 paux; varying vec4 vC; varying float vTex, vRot, vSoft;
 uniform float uScale, uAmbient, uFlash, uFogD; uniform int uMode;
 void main(){
   vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
-  float d = max(-mv.z, 0.05); gl_PointSize = min(psize * uScale / d, 512.0);
+  float d = max(-mv.z, 0.05); gl_PointSize = min(psize * uScale / d, 640.0);
   vec3 dir = normalize(mv.xyz); float cone = smoothstep(0.84, 0.97, -dir.z) * uFlash * min(1.0, 26.0/(d*d+1.0));
   float lit = uMode==1 ? 1.0 : (uMode==2 ? cone : (uMode==3 ? min(uAmbient + cone*1.1, 1.25) : min(uAmbient + cone*1.6, 1.35)));
   float fog = exp(-uFogD*uFogD*d*d);
-  float near = uMode==2 ? smoothstep(0.9, 2.6, d) : 1.0;
-  vC = vec4(pcolor.rgb*lit, pcolor.a*fog*near);
+  float near = uMode==2 ? smoothstep(0.9, 2.6, d) : (paux.x > 0.5 ? smoothstep(0.25, 1.1, d) : 1.0); // Schwaden blenden dicht vor der Kamera aus, statt das Bild zu verdecken
+  vC = vec4(pcolor.rgb*lit, pcolor.a*fog*near); vTex = paux.x; vRot = paux.y; vSoft = paux.x > 0.5 ? clamp(psize * 0.55, 0.12, 1.4) : 0.0;
 }`;
+// Schwaden (Rauch, Dampf, Staub, Flammen) tragen eine Wolkenform aus dem Atlas, drehen sich und blenden an Boden und Wänden weich aus
+// (Vergleich mit der Szenentiefe des vorigen Bildes aus der Umgebungsverschattung). Tropfen und Funken bleiben runde Punkte.
 const FS = `
-varying vec4 vC; uniform float uHard;
-void main(){ float r = length(gl_PointCoord-0.5)*2.0; float a = smoothstep(1.0,mix(0.25,0.8,uHard),r)*vC.a; if(a<0.004) discard; gl_FragColor = vec4(vC.rgb*a, a); }`;
+varying vec4 vC; varying float vTex, vRot, vSoft; uniform float uHard, uSoft, uNear, uFar; uniform sampler2D uTex, uDepth; uniform vec2 uRes2;
+float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
+void main(){
+  float a; vec3 c = vC.rgb;
+  if (vTex < 0.5) { float r = length(gl_PointCoord-0.5)*2.0; a = smoothstep(1.0,mix(0.25,0.8,uHard),r)*vC.a; }
+  else {
+    vec2 p = gl_PointCoord - 0.5; float sn = sin(vRot), cs = cos(vRot); p = vec2(cs*p.x - sn*p.y, sn*p.x + cs*p.y); if (dot(p,p) > 0.25) discard;
+    float k = vTex - 1.0; vec4 t = texture2D(uTex, (p + 0.5 + vec2(mod(k, 2.0), floor(k * 0.5))) * 0.5);
+    a = min(1.0, t.a * 1.7) * vC.a; c *= 0.62 + 0.6 * t.r;
+    if (uSoft > 0.5) a *= clamp((lin(texture2D(uDepth, gl_FragCoord.xy / uRes2).x) - lin(gl_FragCoord.z)) / vSoft, 0.0, 1.0);
+  }
+  if(a<0.004) discard; gl_FragColor = vec4(c*a, a);
+}`;
+// Wolkenformen: vier Varianten in einem Atlas. Alpha = Dichte mit ausgefranstem Rand, Rot = Helligkeit im Inneren
+let cloudTex = null;
+function clouds() {
+  if (cloudTex) return cloudTex; const N = 128, S = N * 2, data = new Uint8Array(S * S * 4);
+  const hash = (x, y, s) => { let h = (x * 374761393 + y * 668265263 + s * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const vn = (x, y, s) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+  const fbm = (x, y, s) => vn(x, y, s) * 0.5 + vn(x * 2.1, y * 2.1, s + 7) * 0.27 + vn(x * 4.3, y * 4.3, s + 13) * 0.15 + vn(x * 8.7, y * 8.7, s + 29) * 0.08;
+  for (let cell = 0; cell < 4; cell++) { const ox = (cell & 1) * N, oy = (cell >> 1) * N, sd = 11 + cell * 37;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x / N - 0.5, v = y / N - 0.5, n = fbm(u * 5 + 20, v * 5 + 20, sd), r = Math.hypot(u, v) * 2 + (fbm(u * 3 + 50, v * 3 + 50, sd + 3) - 0.5) * 0.7; // Rand vom Rauschen verbeult
+      const edge = Math.max(0, Math.min(1, (0.92 - r) / 0.55)), dens = Math.max(0, Math.min(1, (n * 1.9 - 0.45))) * edge * edge * (3 - 2 * edge), i = ((oy + y) * S + ox + x) * 4;
+      data[i] = Math.round(255 * Math.max(0, Math.min(1, 0.25 + fbm(u * 7 + 80, v * 7 + 80, sd + 5) * 1.1))); data[i + 1] = data[i]; data[i + 2] = data[i]; data[i + 3] = Math.round(255 * dens); } }
+  cloudTex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat); cloudTex.magFilter = THREE.LinearFilter; cloudTex.minFilter = THREE.LinearMipmapLinearFilter; cloudTex.generateMipmaps = true; cloudTex.needsUpdate = true; return cloudTex;
+}
 
 class PSys {
   constructor(max, mode) {
     this.max = max; this.cur = 0;
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.size = new Float32Array(max);
     this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
-    this.grav = new Float32Array(max); this.drag = new Float32Array(max); this.grow = new Float32Array(max); this.a0 = new Float32Array(max); this.flag = new Uint8Array(max);
+    this.grav = new Float32Array(max); this.drag = new Float32Array(max); this.grow = new Float32Array(max); this.a0 = new Float32Array(max); this.flag = new Uint8Array(max); this.aux = new Float32Array(max * 2); this.spin = new Float32Array(max);
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('psize', new THREE.BufferAttribute(this.size, 1));
-    this.uniforms = { uScale: { value: 500 }, uAmbient: { value: 0.3 }, uFlash: { value: 1 }, uFogD: { value: 0.04 }, uMode: { value: mode }, uHard: { value: mode === 3 ? 1 : 0 } };
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('psize', new THREE.BufferAttribute(this.size, 1)); g.setAttribute('paux', new THREE.BufferAttribute(this.aux, 2));
+    this.uniforms = { uScale: { value: 500 }, uAmbient: { value: 0.3 }, uFlash: { value: 1 }, uFogD: { value: 0.04 }, uMode: { value: mode }, uHard: { value: mode === 3 ? 1 : 0 }, uTex: { value: clouds() }, uDepth: { value: null }, uRes2: { value: new THREE.Vector2(1, 1) }, uSoft: { value: 0 }, uNear: { value: 0.08 }, uFar: { value: 220 } }; this.soft = false;
     // Vormultipliziertes Alpha: eine Formel für normale und additive Partikel
     const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: mode === 1 || mode === 2 ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor });
     this.points = new THREE.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 5; this.geo = g;
+    // Die Szenentiefe gilt nur für die Hauptkamera – in der Spiegelung und anderen Nebenbildern ohne weiches Ausblenden
+    this.points.onBeforeRender = (r, sc, cam) => { const v = this.soft && cam === G.camera ? 1 : 0; if (this.uniforms.uSoft.value !== v) { this.uniforms.uSoft.value = v; m.uniformsNeedUpdate = true; } };
   }
-  spawn(x, y, z, vx, vy, vz, life, size, r, g, b, a, grav = 0, drag = 0, grow = 0, flag = 0) {
-    const i = this.cur; this.cur = (i + 1) % this.max;
+  // tex: 0 runder Punkt, 1 Wolkenform, -1 selbst entscheiden (alles, was wächst und nicht winzig ist, gilt als Schwade)
+  spawn(x, y, z, vx, vy, vz, life, size, r, g, b, a, grav = 0, drag = 0, grow = 0, flag = 0, tex = -1) {
+    const i = this.cur; this.cur = (i + 1) % this.max; const puff = tex < 0 ? (grow > 0 && size >= 0.04 && !flag) : tex > 0; this.aux[i * 2] = puff ? 1 + (i & 3) : 0; this.aux[i * 2 + 1] = Math.random() * 6.283; this.spin[i] = puff ? (Math.random() - 0.5) * 1.1 : 0;
     this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
     this.life[i] = this.maxLife[i] = life; this.size[i] = size; this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = a; this.a0[i] = a;
     this.grav[i] = grav; this.drag[i] = drag; this.grow[i] = grow; this.flag[i] = flag;
@@ -46,11 +75,11 @@ class PSys {
       if (life[i] <= 0) continue;
       life[i] -= dt; if (life[i] <= 0) { size[i] = 0; col[i * 4 + 3] = 0; continue; }
       const j = i * 3; vel[j + 1] -= this.grav[i] * dt; const dr = Math.max(0, 1 - this.drag[i] * dt); vel[j] *= dr; vel[j + 1] *= dr; vel[j + 2] *= dr;
-      pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt; size[i] += this.grow[i] * dt;
+      pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt; size[i] = Math.max(0, size[i] + this.grow[i] * dt); this.aux[i * 2 + 1] += this.spin[i] * dt;
       col[i * 4 + 3] = this.a0[i] * Math.min(1, life[i] / maxLife[i] * 2.5);
       if (this.flag[i] && pos[j + 1] < 0.03) { if (this.flag[i] === 1 && Math.random() < 0.3) FX.decal('blood' + (1 + (i % 3)), pos[j], 0.012, pos[j + 2], 0, 1, 0, rand(0.15, 0.5)); life[i] = 0; size[i] = 0; col[i * 4 + 3] = 0; }
     }
-    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.pcolor.needsUpdate = true; this.geo.attributes.psize.needsUpdate = true;
+    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.pcolor.needsUpdate = true; this.geo.attributes.psize.needsUpdate = true; this.geo.attributes.paux.needsUpdate = true;
   }
   clear() { this.life.fill(0); this.size.fill(0); }
 }
@@ -254,7 +283,13 @@ export const FX = {
   },
   acidTrail(pos) { add.spawn(pos.x, pos.y, pos.z, rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3), 0.35, 0.16, 0.35, 1.1, 0.08, 0.7, 2, 1, -0.3); },
   // Umgebung: Dampfstoß aus einem Rohr, Funkenregen eines losen Kabels, Wasserspritzer eines Tropfens
-  smoke(p, k = 1) { for (let i = 0; i < 2; i++) lit.spawn(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1.2, 2.2), rand(-0.3, 0.3), rand(2.2, 3.6), rand(0.16, 0.26) * k, 0.06, 0.06, 0.065, 0.3, -0.35, 1.9, 0.6); }, // schwarzer Rauch eines Brandes
+  // Schwarzer Rauch eines Brandes. Unter einer Decke kurze Schwaden; im Freien eine Säule, die mit dem Wind abdriftet, breiter und blasser wird
+  smoke(p, k = 1) {
+    const L = G.level; if (L && L.theme.ceil) { for (let i = 0; i < 2; i++) lit.spawn(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1.2, 2.2), rand(-0.3, 0.3), rand(2.2, 3.6), rand(0.16, 0.26) * k, 0.06, 0.06, 0.065, 0.3, -0.35, 1.9, 0.6); return; }
+    const g = rand(0.04, 0.085); lit.spawn(p.x + rand(-0.35, 0.35), p.y, p.z + rand(-0.35, 0.35), 0.5 + rand(-0.25, 0.3), rand(1.9, 2.9), 0.22 + rand(-0.25, 0.25), rand(7, 10.5), rand(0.5, 0.75) * k, g, g, g * 1.05, 0.5, -0.1, 0.16, rand(0.42, 0.62) * k, 0, 1);
+  },
+  // Flammen: helle Schwaden, die aufsteigen, schrumpfen und von Gelb nach Rot verlöschen
+  flame(p, k = 1) { for (let i = 0; i < 2; i++) { const h = Math.random(); add.spawn(p.x + rand(-0.45, 0.45) * k, p.y + rand(-0.1, 0.25), p.z + rand(-0.6, 0.6) * k, rand(-0.25, 0.25), rand(1.3, 2.6), rand(-0.25, 0.25), rand(0.4, 0.75), rand(0.4, 0.7) * k, 2.4 + h, 0.75 + h * 0.6, 0.12 + h * 0.2, 0.5, -0.6, 0.6, -0.45 * k, 0, 1); } },
   steam(p, d, k = 1) { for (let i = 0; i < 3; i++) lit.spawn(p.x, p.y, p.z, d.x * rand(1.4, 2.6) + rand(-0.25, 0.25), d.y * rand(1.4, 2.6) + rand(0, 0.5), d.z * rand(1.4, 2.6) + rand(-0.25, 0.25), rand(0.9, 1.7), rand(0.06, 0.1) * k, 0.62, 0.64, 0.62, 0.16, -0.5, 1.6, 1.5); },
   sparks(p, n = 10) { for (let i = 0; i < n; i++) add.spawn(p.x, p.y, p.z, rand(-1.6, 1.6), rand(-0.5, 2.2), rand(-1.6, 1.6), rand(0.25, 0.7), rand(0.012, 0.028), 4, 2.6, 0.9, 1, 9, 0.4); },
   splash(p) { for (let i = 0; i < 3; i++) drops.spawn(p.x, p.y + 0.02, p.z, rand(-0.5, 0.5), rand(0.5, 1.2), rand(-0.5, 0.5), 0.3, rand(0.012, 0.02), 0.32, 0.36, 0.34, 0.55, 9, 0, 0, 0); },
@@ -270,8 +305,9 @@ export const FX = {
       if (on) for (const e of G.enemies || []) { if (n >= this.blobs.length) break; if (!e.root || !e.root.visible || e.pos.y < -0.2 || Math.hypot(e.pos.x - cx, e.pos.z - cz) > 32) continue; const m = this.blobs[n++], k = (e.dead ? 1.7 : 1.05) * (e.def && e.def.scale || 1); m.position.set(e.pos.x, 0.03, e.pos.z); m.scale.set(k, 1, k); m.visible = true; }
       for (; n < this.blobs.length; n++) this.blobs[n].visible = false;
     }
-    const L = G.level, scale = G.renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
-    for (const s of [lit, add, dust, drops]) { s.uniforms.uScale.value = scale; s.uniforms.uFlash.value = flashOn ? 1 : 0; if (L) { s.uniforms.uAmbient.value = L.theme.pAmb; s.uniforms.uFogD.value = L.theme.fogD; } s.update(dt); }
+    const L = G.level, rs = G.renderSize || [G.renderer.domElement.width, G.renderer.domElement.height], scale = rs[1] / (2 * Math.tan(camera.fov * Math.PI / 360)); // Punktgrößen in Bildpunkten der Rechenauflösung
+    const gt = G.gtao, dep = gt && gt.enabled && gt.normalRenderTarget ? gt.normalRenderTarget.depthTexture : null;
+    for (const s of [lit, add, dust, drops]) { s.soft = !!dep; s.uniforms.uDepth.value = dep; s.uniforms.uRes2.value.set(rs[0], rs[1]); s.uniforms.uNear.value = camera.near; s.uniforms.uFar.value = camera.far; s.uniforms.uScale.value = scale; s.uniforms.uFlash.value = flashOn ? 1 : 0; if (L) { s.uniforms.uAmbient.value = L.theme.pAmb; s.uniforms.uFogD.value = L.theme.fogD; } s.update(dt); }
     // Staub im Lampenkegel
     const pp = camera.position; // Schwebstaub im Lampenkegel: sehr fein und blass, dicht vor der Kamera ausgeblendet, damit keine hellen Scheiben durchs Bild ziehen
     if (Math.random() < 0.7) dust.spawn(pp.x + rand(-7, 7), pp.y + rand(-1.5, 1.6), pp.z + rand(-7, 7), rand(-0.05, 0.05), rand(-0.03, 0.02), rand(-0.05, 0.05), rand(2.5, 4.5), rand(0.005, 0.011), 0.8, 0.76, 0.66, 0.16);

@@ -9,7 +9,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.glb': 'model/g
 const server = http.createServer((req, res) => { const p = path.join(root, req.url.split('?')[0]); fs.readFile(p, (e, d) => { if (e) { res.writeHead(404); res.end(); return; } res.writeHead(200, { 'content-type': types[path.extname(p)] || 'application/octet-stream' }); res.end(d); }); }).listen(0);
 const level = +(process.argv[2] || 0), count = +(process.argv[3] || 5);
 const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); let errors = 0;
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); let errors = 0; await page.addInitScript(() => { window.__fixedRes = true; }); // Bilder in voller Rechenauflösung, ohne Leistungsregelung
 page.on('pageerror', e => { errors++; console.log('[pageerror]', e.stack || e); }); page.on('console', m => { if (m.type() === 'error') { errors++; console.log('[err]', m.text()); } });
 await page.goto(`http://localhost:${server.address().port}/index.html`);
 await page.waitForFunction(() => window.__game && window.__game.G.level, null, { timeout: 120000 });

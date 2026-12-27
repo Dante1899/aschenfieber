@@ -153,7 +153,7 @@ web/js/weapons.js     Waffen (Modelle aus Dateien, Hände, Ersatzmodelle), Schus
 web/js/player.js      Bewegung, Sprung, Lampe, Schaden, Kamera (Ego und über die Schulter)
 web/js/avatar.js      Spielfigur der Schulteransicht: Schrittfolge, Arme greifen die Waffe, Zusammenbruch
 web/js/grenade.js     Handgranate: Modell, Wurf, Flugbahn mit Abprallen, Zeitzünder
-web/js/fx.js          Partikel, Blut, Einschüsse, Hülsen, Regen
+web/js/fx.js          Partikel (Rauch, Flammen und Staub mit Wolkenformen, weich in die Szene geblendet), Blut, Einschüsse, Hülsen, Regen
 web/js/audio.js       Ton: spielt die Aufnahmen aus snd.pack ab (Schüsse, Explosionen, Stimmen, Schritte, Einschläge), mischt berechnete
                       Schichten dazu und blendet die Musikstücke aus mus/ ineinander; ohne Aufnahmen läuft alles berechnet
 web/js/soundtest.js   Klangtest im Hauptmenü: jeder Klang und jedes Musikstück einzeln zum Anhören
