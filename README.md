@@ -2,7 +2,7 @@
 
 Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS und iPadOS.
 
-**Spielen:** [Windows-Fassung herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/releases/latest/download/Aschenfieber-Windows-x64.zip) ·
+**Spielen:** [Windows-Fassung herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip) ·
 [Anleitung zum Herunterladen und Installieren](INSTALLATION.md) (Windows, Mac, iPhone, iPad)
 
 Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
@@ -68,7 +68,9 @@ node tools/build-windows.mjs     → dist/Aschenfieber-win32-x64/  und  dist/Asc
 ```
 
 - Weitergeben: das ZIP verschicken oder hochladen; entpacken, `Aschenfieber.exe` starten. Eine Installation ist nicht nötig.
-  Das fertige ZIP liegt nicht im Repository (größer als GitHubs Grenze von 100 MB je Datei), sondern als Anhang unter *Releases*.
+  Das fertige ZIP liegt unter `downloads/` im Repository. Weil es größer ist als GitHubs Grenze von 100 MB je Datei, wird es über
+  Git LFS geführt (`.gitattributes`); nach einem neuen Bau `dist/Aschenfieber-Windows-x64.zip` nach `downloads/` kopieren und übertragen.
+  Wer das Repository klont und die Datei braucht, benötigt `git lfs`.
 - Das Programm ist **nicht signiert**. Windows zeigt beim ersten Start die SmartScreen-Warnung
   („Weitere Informationen“ → „Trotzdem ausführen“). Ohne Warnung geht es nur mit einem gekauften Signatur-Zertifikat.
 - Start im Vollbild; F11 oder Alt+Eingabe schaltet um, `Aschenfieber.exe --fenster` startet im Fenster.
