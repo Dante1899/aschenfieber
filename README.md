@@ -2,6 +2,9 @@
 
 Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS und iPadOS.
 
+> **Zweig `claude/aschenfieber-godot`:** Hier entsteht zusätzlich eine Fassung für die Godot-Engine im Ordner
+> [`godot/`](godot/LIESMICH.md) – bisher eine begehbare Vorschau des Schlossplatzes. Das Original darunter bleibt unverändert.
+
 ## Windows: herunterladen und starten
 
 **[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 195 MB, Windows 10 und 11, 64 Bit)

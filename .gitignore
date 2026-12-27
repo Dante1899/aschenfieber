@@ -4,3 +4,9 @@ dist/
 .DS_Store
 xcuserdata/
 !downloads/*.zip
+
+# Godot-Fassung: Zwischenspeicher und aus dem Kapitel herausgelöste Texturen (entstehen beim Import neu)
+godot/.godot/
+godot/level/*_*.jpg
+godot/level/*_*.png
+godot/level/*_*.import
