@@ -120,9 +120,9 @@ const musik = await page.evaluate(async () => { const g = window.__game, G = g.G
   out.calm = await until(() => { const m = A.music(); return m.calm && m.playing.includes(m.calm); }); out.m0 = A.music();
   const hold = async (ms, boss) => { for (let i = 0; i < ms / 50; i++) { G.tension = 1; A.update(0.05, 100, boss); await wait(50); } };
   await hold(600, false); out.fight = await until(() => { G.tension = 1; return A.music().playing.includes('mu_fight'); });
-  const bf = G.bossFight; G.bossFight = true; // über den Spielzustand, sonst setzt die Spielschleife den Schalter in jedem Bild zurück
+  const up = A.update; A.update = function (dt, hp) { return up.call(this, dt, hp, true); }; // die Spielschleife meldet in jedem Bild „kein Endkampf“; für die Prüfung wird die Meldung fest auf Endkampf gestellt
   await hold(300, true); out.boss = await until(() => { G.tension = 1; return A.music().playing.includes('mu_boss'); }); out.m1 = A.music();
-  G.bossFight = bf; A.update(0.05, 100, false); G.tension = t0; await wait(300); console.error = ce; return out; });
+  A.update = up; A.update(0.05, 100, false); G.tension = t0; await wait(300); console.error = ce; return out; });
 ok('Musik: ruhiges Stück läuft, Kampf- und Endkampfstück setzen bei Spannung ein', !!musik.calm && !!musik.fight && !!musik.boss && musik.errs.length === 0, JSON.stringify(musik));
 // Sterben: verschiedene Abläufe (Zusammensacken, Knie, Pirouette, Taumeln, Salto, Umfallen); jeder endet am Boden, jeder Befallene gibt einen Laut von sich
 const tod = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, En = g.En, A = g.Audio, wait = (t) => new Promise(r => setTimeout(r, t)), kinds = {}, bad = [], list = []; let voice = 0; const v0 = A.voice.bind(A); A.voice = (p, k) => { if (k === 'die' || k === 'gurgle') voice++; return v0(p, k); };
