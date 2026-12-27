@@ -1,0 +1,27 @@
+// Gescannte Gegenstände und Pflanzen (Poly Haven, CC0): einmal laden, dann beliebig oft als Kopie aufstellen.
+// Fehlt eine Datei, liefert prop() nichts und das Spiel baut den Gegenstand wie bisher aus einfachen Körpern.
+import * as THREE from 'three';
+import { G } from './state.js';
+import { loadGLB } from './skinned.js';
+
+const NAMES = ['p_crate1', 'p_crate2', 'p_barrel', 'p_bin', 'p_barrier', 'p_bag', 'p_box', 'p_stump', 'p_rock', 'p_fern', 'p_shrub', 'p_log', 'p_fir1', 'p_fir2', 'p_fir3'];
+const MODELS = {}; let wait = null;
+
+export function loadProps() {
+  if (!wait) wait = Promise.all(NAMES.map((n) => loadGLB(n).then((g) => {
+    const root = g.scene; root.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(root), size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+    const inner = new THREE.Group(); inner.add(root); root.position.set(-mid.x, -box.min.y, -mid.z); // steht mittig auf dem Boden
+    root.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; const m = o.material; if (m.name === 'baumbild') { m.envMapIntensity = 0.3; } else if (m.alphaTest > 0 || m.transparent) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; m.depthWrite = true; } if (m.map) m.map.anisotropy = 4; } });
+    MODELS[n] = { inner, size };
+  }).catch(() => { /* Datei fehlt: der berechnete Ersatz bleibt */ })));
+  return wait;
+}
+export const propCount = () => Object.keys(MODELS).length;
+export const hasProp = (name) => !!MODELS[name];
+// Kopie eines Modells. h: Zielhöhe in Metern; w: Zielbreite (dann wird die Grundfläche unabhängig von der Höhe angepasst); tint: Farbton zum Abdunkeln
+export function prop(name, { h, w, fit = false, tint = null } = {}) {
+  const M = MODELS[name]; if (!M) return null; const o = M.inner.clone(true), s = M.size, sh = !!G.q.shadows;
+  const ky = h ? h / s.y : w ? w / Math.max(s.x, s.z) : 1; let kx = ky, kz = ky; if (w && h) { if (fit) { kx = w / s.x; kz = w / s.z; } else kx = kz = w / Math.max(s.x, s.z); }
+  o.scale.set(kx, ky, kz); o.traverse((m) => { if (m.isMesh) { m.castShadow = sh; if (tint) { m.material = m.material.clone(); m.material.color.multiply(new THREE.Color(tint)); } } });
+  return o;
+}

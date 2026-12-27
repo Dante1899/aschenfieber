@@ -1,0 +1,8 @@
+{
+  "name": "aschenfieber",
+  "productName": "Aschenfieber",
+  "version": "1.0.0",
+  "description": "Aschenfieber – Survival-Horror aus der Ego-Perspektive (ab 18)",
+  "main": "main.js",
+  "private": true
+}

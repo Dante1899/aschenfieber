@@ -1,0 +1,343 @@
+// Effekte: Partikel (Blut, Funken, Rauch, Staub), Decals, Hülsen, Fleischbrocken, Leuchtspuren, Blitzlichter, Regen.
+import * as THREE from 'three';
+import { G, rand, clamp, pick } from './state.js';
+import { sprite, mat } from './textures.js';
+import { lib, sever } from './anatomy.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const VS = `
+attribute vec4 pcolor; attribute float psize; varying vec4 vC;
+uniform float uScale, uAmbient, uFlash, uFogD; uniform int uMode;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv;
+  float d = max(-mv.z, 0.05); gl_PointSize = min(psize * uScale / d, 512.0);
+  vec3 dir = normalize(mv.xyz); float cone = smoothstep(0.84, 0.97, -dir.z) * uFlash * min(1.0, 26.0/(d*d+1.0));
+  float lit = uMode==1 ? 1.0 : (uMode==2 ? cone : (uMode==3 ? min(uAmbient + cone*1.1, 1.25) : min(uAmbient + cone*1.6, 1.35)));
+  float fog = exp(-uFogD*uFogD*d*d);
+  float near = uMode==2 ? smoothstep(0.9, 2.6, d) : 1.0;
+  vC = vec4(pcolor.rgb*lit, pcolor.a*fog*near);
+}`;
+const FS = `
+varying vec4 vC; uniform float uHard;
+void main(){ float r = length(gl_PointCoord-0.5)*2.0; float a = smoothstep(1.0,mix(0.25,0.8,uHard),r)*vC.a; if(a<0.004) discard; gl_FragColor = vec4(vC.rgb*a, a); }`;
+
+class PSys {
+  constructor(max, mode) {
+    this.max = max; this.cur = 0;
+    this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.size = new Float32Array(max);
+    this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
+    this.grav = new Float32Array(max); this.drag = new Float32Array(max); this.grow = new Float32Array(max); this.a0 = new Float32Array(max); this.flag = new Uint8Array(max);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('pcolor', new THREE.BufferAttribute(this.col, 4)); g.setAttribute('psize', new THREE.BufferAttribute(this.size, 1));
+    this.uniforms = { uScale: { value: 500 }, uAmbient: { value: 0.3 }, uFlash: { value: 1 }, uFogD: { value: 0.04 }, uMode: { value: mode }, uHard: { value: mode === 3 ? 1 : 0 } };
+    // Vormultipliziertes Alpha: eine Formel für normale und additive Partikel
+    const m = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: FS, uniforms: this.uniforms, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: mode === 1 || mode === 2 ? THREE.OneFactor : THREE.OneMinusSrcAlphaFactor });
+    this.points = new THREE.Points(g, m); this.points.frustumCulled = false; this.points.renderOrder = 5; this.geo = g;
+  }
+  spawn(x, y, z, vx, vy, vz, life, size, r, g, b, a, grav = 0, drag = 0, grow = 0, flag = 0) {
+    const i = this.cur; this.cur = (i + 1) % this.max;
+    this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z; this.vel[i * 3] = vx; this.vel[i * 3 + 1] = vy; this.vel[i * 3 + 2] = vz;
+    this.life[i] = this.maxLife[i] = life; this.size[i] = size; this.col[i * 4] = r; this.col[i * 4 + 1] = g; this.col[i * 4 + 2] = b; this.col[i * 4 + 3] = a; this.a0[i] = a;
+    this.grav[i] = grav; this.drag[i] = drag; this.grow[i] = grow; this.flag[i] = flag;
+  }
+  update(dt) {
+    const { pos, vel, life, maxLife, size, col } = this;
+    for (let i = 0; i < this.max; i++) {
+      if (life[i] <= 0) continue;
+      life[i] -= dt; if (life[i] <= 0) { size[i] = 0; col[i * 4 + 3] = 0; continue; }
+      const j = i * 3; vel[j + 1] -= this.grav[i] * dt; const dr = Math.max(0, 1 - this.drag[i] * dt); vel[j] *= dr; vel[j + 1] *= dr; vel[j + 2] *= dr;
+      pos[j] += vel[j] * dt; pos[j + 1] += vel[j + 1] * dt; pos[j + 2] += vel[j + 2] * dt; size[i] += this.grow[i] * dt;
+      col[i * 4 + 3] = this.a0[i] * Math.min(1, life[i] / maxLife[i] * 2.5);
+      if (this.flag[i] && pos[j + 1] < 0.03) { if (this.flag[i] === 1 && Math.random() < 0.3) FX.decal('blood' + (1 + (i % 3)), pos[j], 0.012, pos[j + 2], 0, 1, 0, rand(0.15, 0.5)); life[i] = 0; size[i] = 0; col[i * 4 + 3] = 0; }
+    }
+    this.geo.attributes.position.needsUpdate = true; this.geo.attributes.pcolor.needsUpdate = true; this.geo.attributes.psize.needsUpdate = true;
+  }
+  clear() { this.life.fill(0); this.size.fill(0); }
+}
+
+const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Qt = new THREE.Quaternion(), Z = new THREE.Vector3(0, 0, 1);
+let lit, add, dust, drops, decals = [], decalCur = 0, decalMats = {}, pools = [], shells = [], gibs = [], gibGeos = [], limbs = [], tracers = [], muzzleL, boomL, rain = null, rainPos = null, group, balls = [], rings = [], debris = [], burns = [], lensEl = null, lensN = 0;
+
+// Untergrund: Staubmenge und Farbe
+const DUST = { tiles: [0.5, 0.6, 0.57, 0.5], concrete: [0.25, 0.42, 0.42, 0.39], labfloor: [0.1, 0.6, 0.6, 0.6], ground: [1.25, 0.5, 0.4, 0.27], cobble: [0.8, 0.66, 0.61, 0.52] }; // heller als der Boden: aufgewirbelter Staub fängt das Licht
+
+export const FX = {
+  init(scene) {
+    group = new THREE.Group(); scene.add(group);
+    const pm = G.q.particles;
+    lit = new PSys(Math.floor(1400 * pm), 0); add = new PSys(Math.floor(700 * pm), 1); dust = new PSys(160, 2); drops = new PSys(Math.floor(1100 * pm), 3);
+    group.add(lit.points, add.points, dust.points, drops.points);
+    const pg = new THREE.PlaneGeometry(1, 1);
+    const dm = (name, o) => (decalMats[name] = new THREE.MeshStandardMaterial({ map: sprite(name), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...o }));
+    dm('hole', { roughness: 0.9 }); dm('holem', { roughness: 0.45, metalness: 0.5 }); dm('crack', { roughness: 0.35, color: 0x9aa4ad, opacity: 0.9 }); dm('scorch', { roughness: 1 }); dm('acid', { roughness: 0.2, emissive: 0x335500, emissiveIntensity: 0.5 });
+    for (const b of ['blood1', 'blood2', 'blood3']) dm(b, { roughness: 0.58, color: 0xaa9999, envMapIntensity: 0.12 }); // nasser Glanz, aber keine grelle Spiegelung der Umgebung
+    for (let i = 0; i < G.q.decals; i++) { const m = new THREE.Mesh(pg, decalMats.hole); m.visible = false; m.receiveShadow = true; group.add(m); decals.push(m); }
+    const brass = new THREE.MeshStandardMaterial({ color: 0xb08d3c, metalness: 1, roughness: 0.3 }), hull = new THREE.MeshStandardMaterial({ color: 0x8a1410, roughness: 0.5 });
+    const sg = new THREE.CylinderGeometry(0.006, 0.006, 0.022, 6);
+    for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(sg, brass); m.visible = false; group.add(m); shells.push({ m, v: new THREE.Vector3(), life: 0, brass, hull, rot: new THREE.Vector3(), hit: false, kind: '' }); }
+    // Fleischbrocken: unregelmäßige Klumpen aus rohem Fleisch mit Fett und Sehnen, dazu Knochensplitter
+    const flesh = new THREE.MeshStandardMaterial({ roughness: 0.34, vertexColors: true, envMapIntensity: 0.25 }), hs = (a, b, c) => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); };
+    gibGeos.length = 0;
+    for (let k = 0; k < 4; k++) {
+      let g = new THREE.IcosahedronGeometry(0.075, 1); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-4);
+      const P = g.attributes.position, col = new Float32Array(P.count * 3), sx = 0.7 + hs(k, 1, 0) * 0.9, sy = 0.45 + hs(k, 2, 0) * 0.5, sz = 0.6 + hs(k, 3, 0) * 0.8;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i), y = P.getY(i), z = P.getZ(i), n = hs(Math.round(x * 400), Math.round(y * 400) + k * 7, Math.round(z * 400)), d = 0.62 + n * 0.75, f = hs(i, k, 5);
+        P.setXYZ(i, x * d * sx, y * d * sy, z * d * sz);
+        const c = f > 0.9 ? [0.46, 0.36, 0.22] : f > 0.74 ? [0.24, 0.045, 0.04] : n < 0.3 ? [0.05, 0.003, 0.004] : [0.13, 0.01, 0.011]; col.set(c, i * 3); // Fett, helles Fleisch, geronnenes Blut, Muskel
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); gibGeos.push(g);
+    }
+    { const g = new THREE.ConeGeometry(0.014, 0.13, 5), n = g.attributes.position.count, col = new Float32Array(n * 3); for (let i = 0; i < n; i++) col.set(g.attributes.position.getY(i) < -0.03 ? [0.32, 0.03, 0.03] : [0.8, 0.76, 0.62], i * 3); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.deleteAttribute('uv'); gibGeos.push(g); }
+    for (let i = 0; i < 64; i++) { const m = new THREE.Mesh(gibGeos[i % gibGeos.length], flesh); m.visible = false; m.castShadow = true; group.add(m); gibs.push({ m, v: new THREE.Vector3(), life: 0, rot: new THREE.Vector3() }); }
+    // Abgerissene Glieder: Unterarm mit Hand, ganzer Arm, Unterschenkel mit Schuh, ganzes Bein, Kopf. Sie fliegen, schlagen auf und bleiben liegen.
+    const L = lib(), skin = new THREE.MeshStandardMaterial({ color: 0x7a806c, roughness: 0.66, vertexColors: true }), hair = new THREE.MeshStandardMaterial({ color: 0x2a221c, roughness: 0.9, vertexColors: true }), shoe = new THREE.MeshStandardMaterial({ color: 0x4a4640, roughness: 0.7, vertexColors: true });
+    limbs.length = 0;
+    for (let i = 0; i < 12; i++) {
+      const g = new THREE.Group(), cloth = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.85, vertexColors: true }), mk = (geo, m, par, y = 0) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; par.add(o); return o; };
+      const arm = new THREE.Group(), armU = new THREE.Group(), leg = new THREE.Group(), legU = new THREE.Group(), head = new THREE.Group();
+      mk(L.armF, cloth, arm, 0.14); mk(L.handL, skin, arm, -0.14); sever(arm, 0.15, 0.85, true);                       // Unterarm, Schnitt oben
+      mk(L.armU, cloth, armU, 0.3); const a2 = new THREE.Group(); a2.position.y = -0.01; a2.rotation.x = -0.5; armU.add(a2); mk(L.armF, cloth, a2, 0); mk(L.handL, skin, a2, -0.28); sever(armU, 0.3, 1, true);
+      mk(L.shin, cloth, leg, 0.22); mk(L.shoe, shoe, leg, -0.22); sever(leg, 0.23, 1.2, true);
+      mk(L.thigh, cloth, legU, 0.46); const l2 = new THREE.Group(); l2.position.y = -0.01; l2.rotation.x = 0.4; legU.add(l2); mk(L.shin, cloth, l2, 0); mk(L.shoe, shoe, l2, -0.425); sever(legU, 0.46, 1.5, true);
+      mk(L.head, skin, head, -0.15); mk(L.hair.short, hair, head, -0.15); mk(L.eyes, skin, head, -0.15); sever(head, -0.13, 1.05);
+      g.add(arm, armU, leg, legU, head); g.visible = false; group.add(g);
+      limbs.push({ g, kinds: { arm, armU, leg, legU, head }, cloth, v: new THREE.Vector3(), rot: new THREE.Vector3(), life: 0, rest: false, r: 0.05, drip: 0 });
+    }
+    const tg = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.1, 1.1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.visible = false; group.add(m); tracers.push({ m, life: 0 }); }
+    muzzleL = new THREE.PointLight(0xffb45a, 0, 18, 2); boomL = new THREE.PointLight(0xff8a30, 0, 34, 2); scene.add(muzzleL, boomL);
+    // Explosionen: Feuerbälle (Sprites, heller als Weiß, damit sie überstrahlen), Druckwellenringe am Boden, Trümmer
+    balls.length = rings.length = debris.length = burns.length = 0;
+    for (let i = 0; i < 28; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('fireball'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sp.visible = false; group.add(sp); balls.push({ sp, life: 0, max: 1, s0: 1, s1: 2, v: new THREE.Vector3(), hot: 1 }); }
+    const rg = new THREE.PlaneGeometry(1, 1); rg.rotateX(-Math.PI / 2);
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ map: sprite('ring'), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(1.6, 1.3, 1.0) })); m.visible = false; group.add(m); rings.push({ m, life: 0, r: 1 }); }
+    const dmat = [new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.9 }), new THREE.MeshStandardMaterial({ color: 0x6a6258, roughness: 0.85 }), new THREE.MeshStandardMaterial({ color: 0x1a1a1c, roughness: 0.5, metalness: 0.6 })], dgeo = [new THREE.BoxGeometry(1, 0.6, 0.8), new THREE.TetrahedronGeometry(0.7), new THREE.BoxGeometry(1.4, 0.18, 0.7)];
+    for (let i = 0; i < 44; i++) { const m = new THREE.Mesh(dgeo[i % 3], dmat[i % 3]); m.visible = false; m.castShadow = true; group.add(m); debris.push({ m, v: new THREE.Vector3(), rot: new THREE.Vector3(), life: 0, rest: false, s: 0.1, trail: 0 }); }
+    lensEl = typeof document !== 'undefined' ? document.getElementById('lens') : null;
+  },
+  reset() {
+    lit.clear(); add.clear(); dust.clear(); drops.clear(); pools = [];
+    for (const d of decals) d.visible = false; for (const s of shells) { s.m.visible = false; s.life = 0; } for (const g of gibs) { g.m.visible = false; g.life = 0; } for (const l of limbs) { l.g.visible = false; l.life = 0; } for (const t of tracers) { t.m.visible = false; t.life = 0; }
+    muzzleL.intensity = 0; boomL.intensity = 0; this.setRain(false);
+    for (const b of balls) { b.life = 0; b.sp.visible = false; } for (const r of rings) { r.life = 0; r.m.visible = false; } for (const d of debris) { d.life = 0; d.m.visible = false; } burns.length = 0; if (lensEl) { lensEl.textContent = ''; lensN = 0; } G.wave = null; G.flashFx = G.blastFx = 0;
+  },
+  setRain(on) {
+    if (rain) { group.remove(rain); rain.geometry.dispose(); rain = null; }
+    if (!on) return;
+    const n = Math.floor(700 * G.q.particles); rainPos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { rainPos[i * 6] = rand(-16, 16); rainPos[i * 6 + 1] = rand(0, 12); rainPos[i * 6 + 2] = rand(-16, 16); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
+    rain = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x8fa3b8, transparent: true, opacity: 0.32, depthWrite: false })); rain.frustumCulled = false; group.add(rain);
+  },
+
+  blood(p, dir, n = 10, power = 1) {
+    n = Math.ceil(n * 1.5 * G.q.particles);
+    for (let i = 0; i < n; i++) {
+      const s = rand(1.5, 5.5) * power, r = rand(0.16, 0.3);
+      drops.spawn(p.x, p.y, p.z, dir.x * s * rand(0.2, 1) + rand(-1.4, 1.4), dir.y * s * 0.5 + rand(0, 2.8), dir.z * s * rand(0.2, 1) + rand(-1.4, 1.4), rand(0.5, 1.1), i % 5 ? rand(0.012, 0.03) : rand(0.03, 0.055), r, 0.004, 0.004, 0.97, 11, 0.6, 0, 1);
+    }
+    for (let i = 0; i < 2; i++) lit.spawn(p.x, p.y, p.z, rand(-0.4, 0.4) + dir.x, rand(0, 0.5), rand(-0.4, 0.4) + dir.z, rand(0.2, 0.38), rand(0.08, 0.14), 0.2, 0.006, 0.006, 0.34, 1, 2.5, 0.45);
+  },
+  spray(p, n = 4) { for (let i = 0; i < n; i++) drops.spawn(p.x, p.y, p.z, rand(-1, 1), rand(1.5, 4.2), rand(-1, 1), rand(0.5, 0.9), rand(0.014, 0.04), rand(0.18, 0.3), 0.004, 0.004, 0.97, 10, 0.3, 0, 1); },
+  impact(p, n, kind = 'stone') {
+    if (kind === 'glass') { // Scheibe: Splitter statt Staub, ein Sprung im Glas
+      for (let i = 0; i < 9; i++) lit.spawn(p.x, p.y, p.z, n.x * rand(0.5, 3) + rand(-1.5, 1.5), n.y * rand(0.5, 3) + rand(-0.5, 2.5), n.z * rand(0.5, 3) + rand(-1.5, 1.5), rand(0.35, 0.7), rand(0.012, 0.03), 0.75, 0.82, 0.85, 1, 12, 0, 0, 2);
+      return this.decal('crack', p.x, p.y, p.z, n.x, n.y, n.z, rand(0.2, 0.34));
+    }
+    const c = kind === 'wood' ? [0.26, 0.19, 0.12] : kind === 'dirt' ? [0.16, 0.13, 0.09] : kind === 'car' ? [0.2, 0.2, 0.2] : [0.3, 0.3, 0.28], sheet = kind === 'car' || kind === 'metal';
+    // Staub: viele dünne Schwaden, die sich ausdehnen und verwehen, statt weniger dichter Ballen
+    const many = this.impT === G.time ? ++this.impN : (this.impT = G.time, this.impN = 0); // Schrot: viele Einschläge im selben Bild, also weniger Staub je Einschlag
+    for (let i = 0; i < (many > 1 ? 2 : kind === 'car' ? 3 : 7); i++) lit.spawn(p.x, p.y, p.z, n.x * rand(0.3, 1.8) + rand(-0.6, 0.6), n.y * rand(0.3, 1.8) + rand(-0.1, 0.7), n.z * rand(0.3, 1.8) + rand(-0.6, 0.6), rand(0.6, 1.4), rand(0.06, 0.12), c[0], c[1], c[2], 0.13, 0.25, 2.2, 1.1);
+    for (let i = 0; i < 4; i++) lit.spawn(p.x, p.y, p.z, n.x * 2 + rand(-2, 2), n.y * 2 + rand(0, 3), n.z * 2 + rand(-2, 2), rand(0.3, 0.6), rand(0.02, 0.04), c[0] * 0.7, c[1] * 0.7, c[2] * 0.7, 1, 12, 0, 0, 2);
+    if (kind !== 'wood' && kind !== 'dirt') for (let i = 0; i < (sheet ? 9 : 3); i++) add.spawn(p.x, p.y, p.z, n.x * rand(1, 5) + rand(-3, 3), n.y * rand(1, 5) + rand(-1, 4), n.z * rand(1, 5) + rand(-3, 3), rand(0.12, 0.35), rand(0.02, 0.035), 3, 1.8, 0.6, 1, 9, 1);
+    return kind === 'dirt' ? null : sheet ? this.decal('holem', p.x, p.y, p.z, n.x, n.y, n.z, rand(0.095, 0.14)) : this.decal('hole', p.x, p.y, p.z, n.x, n.y, n.z, rand(0.09, 0.14));
+  },
+  decal(name, x, y, z, nx, ny, nz, size) {
+    if (!decals.length) return null;
+    const m = decals[decalCur]; decalCur = (decalCur + 1) % decals.length; if (m.parent !== group) group.add(m); m.userData.owner = null; // war an einer Tür oder Kiste befestigt
+    m.material = decalMats[name]; m.visible = true; const off = 0.012 + (decalCur % 7) * 0.0012;
+    m.position.set(x + nx * off, y + ny * off, z + nz * off); V.set(nx, ny, nz); Qt.setFromUnitVectors(Z, V); m.quaternion.copy(Qt); m.rotateZ(rand(0, 6.28)); m.scale.set(size, size, 1);
+    return m;
+  },
+  pool(x, z, size = 1.5) { const m = this.decal(pick(['blood1', 'blood2', 'blood3']), x, 0.006, z, 0, 1, 0, 0.3); if (m) pools.push({ m, s: 0.3, target: size * rand(0.8, 1.2) }); },
+  wallSplat(from, dir, maxDist = 3.5) { // Blutspritzer auf Wand oder Boden hinter dem Treffer
+    const L = G.level; if (!L) return; const h = L.raycast(from, dir, maxDist);
+    if (h) this.decal(pick(['blood1', 'blood2', 'blood3']), h.x, h.y, h.z, h.nx, h.ny, h.nz, rand(0.5, 1.2));
+    else this.decal(pick(['blood1', 'blood2', 'blood3']), from.x + dir.x * 1.2, 0.008, from.z + dir.z * 1.2, 0, 1, 0, rand(0.5, 1.1));
+  },
+  shell(pos, vel, kind) {
+    const s = shells.find(s => s.life <= 0) || shells[0]; s.m.visible = true; s.m.position.copy(pos); s.v.copy(vel); s.life = 4; s.hit = false; s.kind = kind;
+    s.m.material = kind === 'shotgun' ? s.hull : s.brass; const sc = kind === 'shotgun' ? 2.6 : kind === 'rifle' ? 1.6 : kind === 'magnum' ? 1.5 : 1; s.m.scale.set(sc, sc * (kind === 'rifle' ? 1.5 : 1), sc); s.rot.set(rand(-20, 20), rand(-20, 20), rand(-20, 20));
+  },
+  // Fleischbrocken; dir lenkt sie in Schussrichtung, big macht sie größer
+  gibs(pos, n = 8, power = 5, dir = null, big = 1) {
+    for (let i = 0; i < n; i++) {
+      const g = gibs.find(g => g.life <= 0) || gibs[Math.floor(rand(gibs.length))]; g.m.geometry = gibGeos[Math.floor(rand(gibGeos.length))]; g.m.visible = true;
+      g.m.position.set(pos.x + rand(-0.15, 0.15), Math.max(0.1, pos.y + rand(-0.2, 0.2)), pos.z + rand(-0.15, 0.15)); g.v.set(rand(-1, 1) * power, rand(0.3, 1.2) * power, rand(-1, 1) * power);
+      if (dir) { g.v.multiplyScalar(0.55); g.v.x += dir.x * power * rand(0.5, 1.3); g.v.z += dir.z * power * rand(0.5, 1.3); }
+      g.life = rand(7, 12); const s = rand(0.45, 1.5) * big; g.m.scale.set(s, s, s); g.m.rotation.set(rand(6), rand(6), rand(6)); g.rot.set(rand(-12, 12), rand(-12, 12), rand(-12, 12));
+    }
+  },
+  // Abgerissenes Glied: kind = arm | armU | leg | legU | head, color = Farbe von Ärmel oder Hosenbein, scale = Größe der Figur
+  limb(kind, pos, dir, color = 0x8f957f, scale = 1, power = 4) {
+    const l = limbs.find(l => l.life <= 0) || limbs.reduce((a, b) => (a.life < b.life ? a : b)); for (const k in l.kinds) l.kinds[k].visible = k === kind;
+    l.cloth.color.set(color); l.g.visible = true; l.g.scale.setScalar(scale); l.g.position.copy(pos); l.g.rotation.set(rand(6), rand(6), rand(6));
+    l.v.set((dir ? dir.x : 0) * power * rand(0.5, 1.1) + rand(-1.6, 1.6), rand(2.2, 4.6), (dir ? dir.z : 0) * power * rand(0.5, 1.1) + rand(-1.6, 1.6)); l.rot.set(rand(-9, 9), rand(-6, 6), rand(-9, 9));
+    l.life = 22; l.rest = false; l.r = (kind === 'head' ? 0.11 : kind.startsWith('leg') ? 0.07 : 0.05) * scale; l.drip = 3; l.kind = kind; return l;
+  },
+  tracer(a, b) {
+    const t = tracers.find(t => t.life <= 0) || tracers[0]; const len = a.distanceTo(b); if (len < 1.5) return;
+    t.m.visible = true; t.m.position.copy(a).lerp(b, 0.5); t.m.lookAt(b); t.m.scale.set(0.014, 0.014, len); t.life = 0.055; t.m.material.opacity = 0.55;
+  },
+  muzzle(pos, dir, power = 1) {
+    muzzleL.position.copy(pos); muzzleL.intensity = 55 * power; muzzleL.userData.t = 0.06;
+    for (let i = 0; i < 3; i++) lit.spawn(pos.x + dir.x * 0.3, pos.y + dir.y * 0.3, pos.z + dir.z * 0.3, dir.x * rand(0.5, 2) + rand(-0.3, 0.3), rand(0.1, 0.6), dir.z * rand(0.5, 2) + rand(-0.3, 0.3), rand(0.6, 1.2), rand(0.08, 0.14), 0.13, 0.13, 0.13, 0.05, -0.3, 2, 0.3);
+    for (let i = 0; i < 4 * power; i++) add.spawn(pos.x + dir.x * 0.4, pos.y + dir.y * 0.4, pos.z + dir.z * 0.4, dir.x * rand(4, 12) + rand(-2, 2), dir.y * rand(4, 12) + rand(-1, 2), dir.z * rand(4, 12) + rand(-2, 2), rand(0.05, 0.16), 0.02, 3, 1.6, 0.5, 1, 5, 2);
+  },
+  // Explosion in Schichten: Blitz, Feuerball, Druckwelle, Funken, Trümmer, Rauchsäule, Nachbrand, Staub von der Decke.
+  // k = Stärke (1 = Fass oder Handgranate, 1.5 = Fahrzeug)
+  explosion(pos, k = 1) {
+    boomL.position.set(pos.x, pos.y + 0.8, pos.z); boomL.intensity = boomL.userData.pk = 1400 * k; boomL.userData.t = 0.6;
+    const pm = G.q.particles, L = G.level, cam = G.camera.position, dist = cam.distanceTo(pos), seen = !L || L.los(pos.x, pos.z, cam.x, cam.z);
+    // Feuerball: heller Kern, der aufquillt und nach oben steigt, dann dunkle Glut
+    const ball = (dx, dy, dz, s0, s1, life, hot, vy) => { const b = balls.find(b => b.life <= 0) || balls[0]; b.life = b.max = life; b.s0 = s0; b.s1 = s1; b.hot = hot; b.v.set(rand(-0.5, 0.5), vy, rand(-0.5, 0.5)); b.sp.position.set(pos.x + dx, pos.y + dy, pos.z + dz); b.sp.material.rotation = rand(6.28); b.sp.visible = true; };
+    ball(0, 0.5, 0, 0.6 * k, 4.6 * k, 0.5, 2.2, 1.2);
+    for (let i = 0; i < Math.round(7 * k); i++) ball(rand(-0.9, 0.9) * k, rand(0.2, 1.5) * k, rand(-0.9, 0.9) * k, rand(0.4, 0.9) * k, rand(2.0, 3.4) * k, rand(0.55, 1.0), rand(1.0, 1.6), rand(1.2, 3.2));
+    for (let i = 0; i < Math.round(3 * k); i++) ball(rand(-0.4, 0.4), rand(1.2, 2.2) * k, rand(-0.4, 0.4), 1.2 * k, rand(3, 4.2) * k, rand(1.1, 1.6), 0.55, rand(2.6, 4.2)); // aufsteigender Pilz
+    // Druckwelle: Ring am Boden und Staub, der flach nach außen gefegt wird
+    const rg = rings.find(r => r.life <= 0) || rings[0]; rg.life = 0.45; rg.r = 11 * k; rg.m.position.set(pos.x, 0.05, pos.z); rg.m.visible = true;
+    for (let i = 0; i < 34 * pm; i++) { const a = rand(6.283), sp = rand(7, 15) * k; lit.spawn(pos.x + Math.cos(a) * 0.6, rand(0.05, 0.35), pos.z + Math.sin(a) * 0.6, Math.cos(a) * sp, rand(0.1, 1.1), Math.sin(a) * sp, rand(0.8, 1.7), rand(0.5, 1.1), 0.42, 0.39, 0.34, 0.4, -0.2, 3.2, 1.4); }
+    G.wave = { p: new THREE.Vector3(pos.x, pos.y + 0.6, pos.z), t: 0, k: clamp(1.3 - dist / 30, 0.25, 1) * k }; // Verzerrung im Bild, siehe main.js
+    // Blitz im Bild: je näher, desto stärker; hinter einer Wand nur schwach
+    G.flashFx = Math.max(G.flashFx || 0, clamp(1.1 - dist / 13, 0, 1) * (seen ? 0.6 : 0.15) * Math.min(1.3, k)); G.blastFx = Math.max(G.blastFx || 0, clamp(1.15 - dist / 12, 0, 1) * (seen ? 1 : 0.4));
+    if (dist < 7 * k && seen) this.lens('dirt', Math.round(clamp(9 - dist, 3, 8)));
+    // Trümmer: Brocken und Blechfetzen mit Rauchfahne
+    let n = Math.round(16 * k * Math.min(1, pm + 0.2));
+    for (const d of debris) { if (!n) break; if (d.life > 0 && !d.rest) continue; n--; d.life = rand(5, 9); d.rest = false; d.s = rand(0.035, 0.12) * k; d.trail = Math.random() < 0.45 ? rand(0.5, 1.1) : 0; d.m.scale.setScalar(d.s); d.m.position.set(pos.x + rand(-0.4, 0.4), pos.y + rand(0.1, 0.8), pos.z + rand(-0.4, 0.4)); const a = rand(6.283), sp = rand(3, 13) * k; d.v.set(Math.cos(a) * sp, rand(4, 13) * k, Math.sin(a) * sp); d.rot.set(rand(-14, 14), rand(-14, 14), rand(-14, 14)); d.m.visible = true; }
+    // Nachbrand: ein paar Sekunden Flammen und Rauch am Boden
+    burns.push({ x: pos.x, y: Math.max(0.1, pos.y - 0.4), z: pos.z, t: 4.5 * k, k, e: 0 });
+    // Staub rieselt von der Decke
+    if (L && L.theme.ceil) for (let i = 0; i < 46 * pm; i++) { const a = rand(6.283), r = rand(0.5, 7); lit.spawn(pos.x + Math.cos(a) * r, L.H - 0.05, pos.z + Math.sin(a) * r, rand(-0.2, 0.2), rand(-2.4, -0.6), rand(-0.2, 0.2), rand(1.2, 2.6), rand(0.1, 0.3), 0.5, 0.47, 0.42, 0.45, 1.5, 0.8, 0.4); }
+    for (let i = 0; i < 26 * pm; i++) add.spawn(pos.x + rand(-0.5, 0.5), pos.y + rand(0, 1), pos.z + rand(-0.5, 0.5), rand(-4, 4), rand(0, 6), rand(-4, 4), rand(0.3, 0.75), rand(0.6, 1.6), 3.2, rand(0.8, 1.6), 0.25, 0.85, -2, 2, 2);
+    for (let i = 0; i < 40 * pm; i++) add.spawn(pos.x, pos.y + 0.5, pos.z, rand(-14, 14), rand(0, 14), rand(-14, 14), rand(0.4, 1.1), rand(0.03, 0.06), 4, 2.2, 0.6, 1, 12, 0.5);
+    for (let i = 0; i < 22 * pm; i++) lit.spawn(pos.x + rand(-1, 1), pos.y + rand(0, 1.5), pos.z + rand(-1, 1), rand(-2, 2), rand(0.5, 3), rand(-2, 2), rand(1.6, 3.6), rand(0.9, 1.8), 0.12, 0.11, 0.1, 0.55, -0.4, 1.2, 0.9);
+    this.decal('scorch', pos.x, 0.01, pos.z, 0, 1, 0, 4.5 * k); G.shake = Math.max(G.shake, clamp(1.6 - dist / 14, 0.3, 1.4));
+  },
+  // Aufgewirbelter Staub vom Boden. Menge und Farbe hängen vom Untergrund ab: viel auf Erde und Pflaster, wenig auf
+  // feuchtem Beton und glattem Laborboden; im Wasser spritzt es stattdessen, bei Regen bleibt der Staub fast liegen.
+  // k Stärke (0,3 = Schritt, 1 = Sprint oder Landung, 2 = schwerer Sturz), vx/vz Richtung, in die der Staub mitgerissen wird
+  dust(x, z, k = 1, vx = 0, vz = 0, y = 0.03) {
+    const L = G.level; if (!L) return; const cam = G.camera.position; if ((x - cam.x) * (x - cam.x) + (z - cam.z) * (z - cam.z) > 1300) return;
+    if (L.isWater(x, z)) { const n = Math.round(2 + 4 * k); for (let i = 0; i < n; i++) drops.spawn(x + rand(-0.12, 0.12), 0.03, z + rand(-0.12, 0.12), rand(-1, 1) * k + vx * 0.4, rand(0.8, 2.4) * Math.sqrt(k), rand(-1, 1) * k + vz * 0.4, rand(0.3, 0.55), rand(0.012, 0.024), 0.55, 0.62, 0.6, 0.7, 9, 0);
+      lit.spawn(x, 0.08, z, vx * 0.3, 0.4, vz * 0.3, 0.5, 0.16 * Math.sqrt(k), 0.6, 0.66, 0.66, 0.1, 0.4, 2, 1); return; }
+    const D = DUST[L.theme.floor] || DUST.cobble, amt = D[0] * (L.theme.rain ? 0.15 : 1) * k * 8 * Math.min(1, G.q.particles + 0.2), n = Math.floor(amt) + (Math.random() < amt % 1 ? 1 : 0), sk = Math.sqrt(Math.min(k, 2.5));
+    for (let i = 0; i < n; i++) { const a = rand(6.283), sp = rand(0.15, 0.9) * sk, sh = rand(0.85, 1.15);
+      lit.spawn(x + Math.cos(a) * 0.1 * sk, y + rand(0, 0.08), z + Math.sin(a) * 0.1 * sk, Math.cos(a) * sp + vx, rand(0.12, 0.6) * sk, Math.sin(a) * sp + vz, rand(0.9, 1.9), rand(0.12, 0.26) * sk, D[1] * sh, D[2] * sh, D[3] * sh, rand(0.2, 0.34), 0.06, 2.3, 1.3); }
+  },
+  // Staubkranz, der flach nach außen läuft: Landung nach einem Sprung, ein Körper schlägt auf
+  dustRing(x, z, k = 1) {
+    const L = G.level; if (!L) return; if (L.isWater(x, z)) { for (let i = 0; i < 3; i++) this.dust(x + rand(-0.3, 0.3), z + rand(-0.3, 0.3), k); return; }
+    const D = DUST[L.theme.floor] || DUST.cobble, n = Math.round(D[0] * (L.theme.rain ? 0.15 : 1) * k * 13 * Math.min(1, G.q.particles + 0.2)), sk = Math.sqrt(Math.min(k, 2.5));
+    for (let i = 0; i < n; i++) { const a = i / n * 6.283 + rand(-0.25, 0.25), sp = rand(1.3, 3.2) * sk, sh = rand(0.85, 1.15);
+      lit.spawn(x + Math.cos(a) * 0.2, rand(0.03, 0.12), z + Math.sin(a) * 0.2, Math.cos(a) * sp, rand(0.1, 0.5), Math.sin(a) * sp, rand(0.9, 1.7), rand(0.14, 0.26) * sk, D[1] * sh, D[2] * sh, D[3] * sh, rand(0.1, 0.19), 0.05, 2.8, 1.4); }
+  },
+  fuse(p) { lit.spawn(p.x, p.y + 0.03, p.z, rand(-0.1, 0.1), rand(0.2, 0.5), rand(-0.1, 0.1), rand(0.4, 0.8), rand(0.03, 0.06), 0.6, 0.6, 0.58, 0.35, -0.2, 1, 0.3); },
+  // Dreck oder Blut auf der Linse: Flecken, die langsam verlaufen und verblassen
+  lens(kind, n = 5) {
+    if (!lensEl || (G.settings && G.settings.cine === false)) return;
+    for (let i = 0; i < n && lensN < 26; i++) { const e = document.createElement('i'), s = kind === 'blood' ? rand(3, 11) : rand(2, 8), x = rand(2, 98), y = rand(4, 96); if (Math.abs(x - 50) < 14 && Math.abs(y - 50) < 14) continue;
+      e.className = kind; e.style.cssText = `left:${x}%;top:${y}%;width:${s}vmin;height:${s * rand(0.7, 1.3)}vmin;transform:translate(-50%,-50%) rotate(${Math.floor(rand(360))}deg);animation-duration:${rand(3.5, 7).toFixed(1)}s`; lensN++; e.addEventListener('animationend', () => { e.remove(); lensN--; }); lensEl.appendChild(e); }
+  },
+  acid(pos, n = 10) {
+    for (let i = 0; i < n; i++) add.spawn(pos.x, pos.y, pos.z, rand(-2.5, 2.5), rand(0, 3.5), rand(-2.5, 2.5), rand(0.3, 0.7), rand(0.05, 0.12), 0.5, 1.5, 0.1, 0.9, 10, 0.5, 0, 2);
+  },
+  acidTrail(pos) { add.spawn(pos.x, pos.y, pos.z, rand(-0.3, 0.3), rand(-0.3, 0.3), rand(-0.3, 0.3), 0.35, 0.16, 0.35, 1.1, 0.08, 0.7, 2, 1, -0.3); },
+  // Umgebung: Dampfstoß aus einem Rohr, Funkenregen eines losen Kabels, Wasserspritzer eines Tropfens
+  smoke(p, k = 1) { for (let i = 0; i < 2; i++) lit.spawn(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1.2, 2.2), rand(-0.3, 0.3), rand(2.2, 3.6), rand(0.16, 0.26) * k, 0.06, 0.06, 0.065, 0.3, -0.35, 1.9, 0.6); }, // schwarzer Rauch eines Brandes
+  steam(p, d, k = 1) { for (let i = 0; i < 3; i++) lit.spawn(p.x, p.y, p.z, d.x * rand(1.4, 2.6) + rand(-0.25, 0.25), d.y * rand(1.4, 2.6) + rand(0, 0.5), d.z * rand(1.4, 2.6) + rand(-0.25, 0.25), rand(0.9, 1.7), rand(0.06, 0.1) * k, 0.62, 0.64, 0.62, 0.16, -0.5, 1.6, 1.5); },
+  sparks(p, n = 10) { for (let i = 0; i < n; i++) add.spawn(p.x, p.y, p.z, rand(-1.6, 1.6), rand(-0.5, 2.2), rand(-1.6, 1.6), rand(0.25, 0.7), rand(0.012, 0.028), 4, 2.6, 0.9, 1, 9, 0.4); },
+  splash(p) { for (let i = 0; i < 3; i++) drops.spawn(p.x, p.y + 0.02, p.z, rand(-0.5, 0.5), rand(0.5, 1.2), rand(-0.5, 0.5), 0.3, rand(0.012, 0.02), 0.32, 0.36, 0.34, 0.55, 9, 0, 0, 0); },
+  ember(pos, c = [3, 0.6, 0.15]) { add.spawn(pos.x, pos.y, pos.z, rand(-0.4, 0.4), rand(0.3, 1.2), rand(-0.4, 0.4), rand(0.5, 1.2), rand(0.03, 0.06), c[0], c[1], c[2], 0.9, -0.5, 0.5); },
+
+  update(dt, camera, flashOn) {
+    // Kontaktschatten: wo die Qualitätsstufe keine echten Schatten rechnet, liegt unter jeder Figur ein weicher dunkler Fleck – sie schwebt dann nicht über dem Boden
+    if (!G.q.shadows || this.blobs) {
+      if (!this.blobs) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
+        const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2); const mt = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+        this.blobs = []; for (let i = 0; i < 24; i++) { const m = new THREE.Mesh(geo, mt); m.visible = false; m.renderOrder = -4; group.add(m); this.blobs.push(m); } }
+      let n = 0; const on = !G.q.shadows, cx = camera.position.x, cz = camera.position.z;
+      if (on) for (const e of G.enemies || []) { if (n >= this.blobs.length) break; if (!e.root || !e.root.visible || e.pos.y < -0.2 || Math.hypot(e.pos.x - cx, e.pos.z - cz) > 32) continue; const m = this.blobs[n++], k = (e.dead ? 1.7 : 1.05) * (e.def && e.def.scale || 1); m.position.set(e.pos.x, 0.03, e.pos.z); m.scale.set(k, 1, k); m.visible = true; }
+      for (; n < this.blobs.length; n++) this.blobs[n].visible = false;
+    }
+    const L = G.level, scale = G.renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+    for (const s of [lit, add, dust, drops]) { s.uniforms.uScale.value = scale; s.uniforms.uFlash.value = flashOn ? 1 : 0; if (L) { s.uniforms.uAmbient.value = L.theme.pAmb; s.uniforms.uFogD.value = L.theme.fogD; } s.update(dt); }
+    // Staub im Lampenkegel
+    const pp = camera.position; // Schwebstaub im Lampenkegel: sehr fein und blass, dicht vor der Kamera ausgeblendet, damit keine hellen Scheiben durchs Bild ziehen
+    if (Math.random() < 0.7) dust.spawn(pp.x + rand(-7, 7), pp.y + rand(-1.5, 1.6), pp.z + rand(-7, 7), rand(-0.05, 0.05), rand(-0.03, 0.02), rand(-0.05, 0.05), rand(2.5, 4.5), rand(0.005, 0.011), 0.8, 0.76, 0.66, 0.16);
+    for (const p of pools) if (p.s < p.target) { p.s += dt * 0.35; p.m.scale.set(p.s, p.s, 1); }
+    for (const s of shells) {
+      if (s.life <= 0) continue; s.life -= dt; if (s.life <= 0) { s.m.visible = false; continue; }
+      if (s.m.position.y > 0.012 || s.v.y > 0) { s.v.y -= 12 * dt; s.m.position.addScaledVector(s.v, dt); s.m.rotation.x += s.rot.x * dt; s.m.rotation.z += s.rot.z * dt; if (s.m.position.y <= 0.012) { s.m.position.y = 0.012; if (!s.hit) { s.hit = true; G.audio.shell(s.kind); } if (Math.abs(s.v.y) > 1) { s.v.y *= -0.35; s.v.x *= 0.5; s.v.z *= 0.5; } else { s.v.set(0, 0, 0); s.m.rotation.set(Math.PI / 2, 0, rand(0, 6)); } } if (L && L.solidWorld(s.m.position.x, s.m.position.z)) { s.m.position.x -= s.v.x * dt; s.m.position.z -= s.v.z * dt; s.v.x *= -0.3; s.v.z *= -0.3; } }
+    }
+    for (const l of limbs) {
+      if (l.life <= 0) continue; l.life -= dt; if (l.life <= 0) { l.g.visible = false; continue; }
+      const p = l.g.position; if (l.life < 1.5) p.y -= dt * 0.08;
+      if (l.drip > 0 && Math.random() < dt * 14) { l.drip -= dt * (l.rest ? 3 : 0.4); drops.spawn(p.x, p.y + 0.03, p.z, rand(-0.3, 0.3), l.rest ? rand(0.3, 1) : 0, rand(-0.3, 0.3), 0.5, 0.03, 0.24, 0.004, 0.004, 0.95, 8, 0, 0, 1); }
+      if (l.rest) continue;
+      l.v.y -= 13 * dt; p.addScaledVector(l.v, dt); l.g.rotation.x += l.rot.x * dt; l.g.rotation.y += l.rot.y * dt; l.g.rotation.z += l.rot.z * dt;
+      if (L && L.solidWorld(p.x, p.z)) { p.x -= l.v.x * dt; p.z -= l.v.z * dt; l.v.x *= -0.35; l.v.z *= -0.35; this.decal('blood' + (1 + Math.floor(rand(3))), p.x, Math.max(0.2, p.y), p.z, -Math.sign(l.v.x) * (Math.abs(l.v.x) > Math.abs(l.v.z) ? 1 : 0), 0, -Math.sign(l.v.z) * (Math.abs(l.v.x) > Math.abs(l.v.z) ? 0 : 1), rand(0.3, 0.6)); }
+      if (p.y <= l.r) {
+        p.y = l.r; this.decal('blood' + (1 + Math.floor(rand(3))), p.x, 0.008, p.z, 0, 1, 0, rand(0.35, 0.8));
+        if (Math.abs(l.v.y) > 2.2) { l.v.y *= -0.32; l.v.x *= 0.55; l.v.z *= 0.55; l.rot.multiplyScalar(0.5); }
+        else { l.rest = true; l.v.set(0, 0, 0); this.dust(p.x, p.z, 0.5); if (l.kind === 'head') l.g.rotation.set(rand(-0.5, 0.5) + Math.PI / 2 * pick([0, 1, -1]), rand(6), rand(-0.5, 0.5)); else l.g.rotation.set(Math.PI / 2, 0, rand(6)); pools.length < 40 && this.pool(p.x, p.z, 0.45); }
+      }
+    }
+    for (const g of gibs) {
+      if (g.life <= 0) continue; g.life -= dt; if (g.life <= 0) { g.m.visible = false; continue; }
+      if (g.life < 1) g.m.scale.multiplyScalar(1 - dt * 2);
+      if (g.m.position.y > 0.06 || g.v.y > 0) {
+        g.v.y -= 13 * dt; g.m.position.addScaledVector(g.v, dt); g.m.rotation.x += g.rot.x * dt; g.m.rotation.y += g.rot.y * dt;
+        if (Math.random() < 0.3) drops.spawn(g.m.position.x, g.m.position.y, g.m.position.z, 0, 0, 0, 0.5, 0.03, 0.24, 0.004, 0.004, 0.95, 8, 0, 0, 1);
+        if (L && L.solidWorld(g.m.position.x, g.m.position.z)) { g.m.position.x -= g.v.x * dt; g.m.position.z -= g.v.z * dt; g.v.x *= -0.3; g.v.z *= -0.3; }
+        if (g.m.position.y <= 0.06) { g.m.position.y = 0.06; if (Math.abs(g.v.y) > 2) { g.v.y *= -0.3; g.v.x *= 0.5; g.v.z *= 0.5; this.decal('blood' + (1 + Math.floor(rand(3))), g.m.position.x, 0.008, g.m.position.z, 0, 1, 0, rand(0.3, 0.7)); } else g.v.set(0, 0, 0); }
+      }
+    }
+    for (const t of tracers) { if (t.life <= 0) continue; t.life -= dt; t.m.material.opacity = Math.max(0, t.life / 0.055) * 0.55; if (t.life <= 0) t.m.visible = false; }
+    if (muzzleL.intensity > 0) { muzzleL.userData.t -= dt; if (muzzleL.userData.t <= 0) muzzleL.intensity = 0; }
+    if (boomL.intensity > 0) { boomL.userData.t -= dt; const q = Math.max(0, boomL.userData.t / 0.6); boomL.intensity = (boomL.userData.pk || 900) * q * q; }
+    // Feuerbälle: quellen auf, steigen, kühlen von Weißgelb über Orange zu dunkler Glut ab
+    for (const b of balls) {
+      if (b.life <= 0) continue; b.life -= dt; if (b.life <= 0) { b.sp.visible = false; continue; }
+      const q = 1 - b.life / b.max, e = 1 - (1 - q) * (1 - q), s = b.s0 + (b.s1 - b.s0) * e, c = b.sp.material.color, h = b.hot * (1 - q);
+      b.sp.scale.set(s, s, 1); b.sp.position.addScaledVector(b.v, dt); b.v.multiplyScalar(1 - dt * 1.5);
+      c.setRGB(0.45 + 2.9 * h * h, 0.1 + 1.5 * h * h * h, 0.02 + 0.55 * Math.pow(h, 5)); // Kern knapp über Weiß, damit die Struktur der Flammen sichtbar bleibt b.sp.material.opacity = q < 0.08 ? q / 0.08 : Math.pow(1 - q, 0.8);
+    }
+    for (const r of rings) { if (r.life <= 0) continue; r.life -= dt; if (r.life <= 0) { r.m.visible = false; continue; } const q = 1 - r.life / 0.45, s = r.r * (0.12 + 0.88 * Math.sqrt(q)); r.m.scale.set(s, 1, s); r.m.material.opacity = (1 - q) * 0.75; }
+    // Trümmer: fliegen, prallen ab, bleiben liegen; manche ziehen eine Rauchfahne
+    for (const d of debris) {
+      if (d.life <= 0) continue; d.life -= dt; if (d.life <= 0) { d.m.visible = false; continue; } if (d.life < 1) d.m.scale.setScalar(d.s * d.life); if (d.rest) continue;
+      const p = d.m.position; d.v.y -= 16 * dt; p.addScaledVector(d.v, dt); d.m.rotation.x += d.rot.x * dt; d.m.rotation.y += d.rot.y * dt; d.m.rotation.z += d.rot.z * dt;
+      if (d.trail > 0) { d.trail -= dt; if (Math.random() < dt * 40) lit.spawn(p.x, p.y, p.z, rand(-0.2, 0.2), rand(0.1, 0.5), rand(-0.2, 0.2), rand(0.5, 1.1), rand(0.08, 0.16), 0.2, 0.19, 0.18, 0.4, -0.2, 1, 0.5); if (Math.random() < dt * 25) add.spawn(p.x, p.y, p.z, 0, 0, 0, 0.18, 0.05, 3, 1.2, 0.3, 1, 0, 0); }
+      if (L && L.solidWorld(p.x, p.z)) { p.x -= d.v.x * dt; p.z -= d.v.z * dt; d.v.x *= -0.35; d.v.z *= -0.35; }
+      if (L && L.theme.ceil && p.y > L.H - d.s) { p.y = L.H - d.s; d.v.y = -Math.abs(d.v.y) * 0.3; }
+      if (p.y <= d.s * 0.4) { p.y = d.s * 0.4; if (Math.abs(d.v.y) > 2) { d.v.y *= -0.3; d.v.x *= 0.55; d.v.z *= 0.55; d.rot.multiplyScalar(0.5); if (Math.random() < 0.5) lit.spawn(p.x, 0.05, p.z, rand(-0.5, 0.5), rand(0.2, 0.7), rand(-0.5, 0.5), 0.6, 0.14, 0.4, 0.37, 0.33, 0.3, -0.1, 2, 0.6); } else { d.rest = true; d.v.set(0, 0, 0); } }
+    }
+    // Nachbrand am Explosionsort: Flammenzungen, Glut und eine Rauchsäule, die langsam versiegt
+    for (let i = burns.length - 1; i >= 0; i--) {
+      const b = burns[i]; b.t -= dt; if (b.t <= 0) { burns.splice(i, 1); continue; } b.e -= dt; if (b.e > 0) continue; b.e = 0.045; const f = Math.min(1, b.t / 2.5);
+      for (let j = 0; j < 2; j++) add.spawn(b.x + rand(-0.9, 0.9) * b.k, b.y + rand(0, 0.15), b.z + rand(-0.9, 0.9) * b.k, rand(-0.2, 0.2), rand(0.8, 2.1) * f, rand(-0.2, 0.2), rand(0.25, 0.5), rand(0.16, 0.34) * f, 3, rand(0.9, 1.5), 0.2, 0.8, -1, 1, 1.5);
+      lit.spawn(b.x + rand(-0.6, 0.6), b.y + 0.5, b.z + rand(-0.6, 0.6), rand(-0.3, 0.3), rand(1.4, 2.6), rand(-0.3, 0.3), rand(2, 3.6), rand(0.5, 0.9) * b.k, 0.09, 0.085, 0.08, 0.5 * f, -0.3, 0.7, 1.1);
+      if (Math.random() < 0.3) this.ember(V.set(b.x + rand(-0.8, 0.8), b.y + 0.2, b.z + rand(-0.8, 0.8)));
+    }
+    if (rain) {
+      const n = rainPos.length / 6;
+      for (let i = 0; i < n; i++) {
+        const j = i * 6; rainPos[j + 1] -= 24 * dt; rainPos[j] -= 2.5 * dt;
+        if (rainPos[j + 1] < 0) { rainPos[j] = pp.x + rand(-15, 15); rainPos[j + 1] = rand(8, 13); rainPos[j + 2] = pp.z + rand(-15, 15); if (i % 9 === 0) lit.spawn(rainPos[j], 0.05, rainPos[j + 2], 0, 0.3, 0, 0.18, 0.07, 0.5, 0.55, 0.6, 0.25); }
+        rainPos[j + 3] = rainPos[j] + 0.06; rainPos[j + 4] = rainPos[j + 1] + 0.55; rainPos[j + 5] = rainPos[j + 2];
+      }
+      rain.geometry.attributes.position.needsUpdate = true;
+    }
+  },
+};

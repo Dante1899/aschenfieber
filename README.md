@@ -1,2 +1,253 @@
-# aschenfieber
-3d zombieshooter game
+# Aschenfieber
+
+Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für iOS, iPadOS und macOS.
+Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
+Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise bei Tag, in der Abenddämmerung oder in einer Regennacht.
+Danach geht es ins Sanatorium Kaltenbrunn: Ostflügel, Kanäle, Labor und Garten mit dem Endgegner.
+
+Das Spiel ist in Webtechnik geschrieben (Three.js/WebGL, WebAudio) und läuft
+
+- direkt im Browser (Ordner `web/`), und
+- als native App: Eine schlanke SwiftUI-Hülle (`apple/`) zeigt das Spiel in einer `WKWebView`
+  und ergänzt Mausfang (macOS), Haptik (iOS) und Pause beim Verlassen der App.
+
+Raumaufbau, Licht und Ton entstehen im Code. Aus Dateien kommen (`web/assets/`, zusammen rund 33 MB):
+
+- die Körper der Gegner, die Spielfigur der Schulteransicht und die sechs Waffen: Figuren aus Microsoft Rocketbox
+  (MIT), die Gegner zu Untoten umgemalt, und
+  Waffen aus der Sammlung fc-weapons (CC0 und CC BY 4.0);
+- die Oberflächen: 22 Fotomaterialien (Farbe, Normalen, Rauheit) für Wände, Böden, Decken, Dächer und Holz in
+  allen Kapiteln sowie zwei Himmelsaufnahmen, alle von Poly Haven (CC0), in `web/assets/tex/`. Für die Stufen
+  *Hoch* und *Ultra* liegen acht davon zusätzlich in 2048 Pixeln vor (`_d2`, `_n2`), fünf haben eine Höhenkarte
+  (`_h`) für die Relieftiefe von Pflaster, Sandstein, Ziegel und Bruchstein.
+
+Urheber, Lizenzen und Änderungen stehen in `web/assets/LIZENZEN.md` und im Spiel unter *Quellen und Lizenzen*.
+Diese Angaben müssen mit dem Spiel weitergegeben werden. Fehlt eine Datei, nimmt das Spiel dafür die berechnete
+Ersatzfigur, -waffe oder -oberfläche.
+
+## App in Xcode bauen
+
+Voraussetzung: Xcode 15 oder neuer (iOS 16+, macOS 13+).
+
+1. `apple/Aschenfieber.xcodeproj` öffnen.
+2. Unter *Signing & Capabilities* das eigene Team wählen und die Bundle-ID `com.example.aschenfieber` anpassen.
+3. Als Ziel „My Mac“, ein iPhone oder ein iPad wählen und starten.
+
+Lässt sich das Projekt nicht öffnen: `brew install xcodegen`, dann in `apple/` den Befehl `xcodegen` ausführen.
+Er erzeugt das Projekt aus `apple/project.yml` neu.
+
+Die App lädt `apple/Aschenfieber/Game/index.html`. Diese Datei wird aus `web/` erzeugt und muss nach jeder
+Änderung am Spiel neu gebaut werden:
+
+```
+npm install
+node tools/build.mjs
+```
+
+Der Bau legt drei Dateien in `apple/Aschenfieber/Game/`: `index.html` (das Spiel), `assets.js` (alle Modelle,
+eingebettet, rund 12 MB) und `LIZENZEN.md`. Der Ordner ist im Xcode-Projekt als Ganzes eingebunden.
+
+**Stand:** Die Swift-Hülle und das Xcode-Projekt wurden ohne Mac geschrieben und noch nie kompiliert.
+Geprüft ist nur, dass die Projektdatei syntaktisch gültig ist und alle Verweise auflösen.
+
+## Windows-Fassung bauen
+
+Für Windows steckt das Spiel in einer Electron-Hülle (`windows/app`): ein Programmordner mit `Aschenfieber.exe`,
+der das fertig gebaute Spiel in einem eigenen Fenster zeigt. Der Bau läuft auf macOS, Linux und Windows.
+
+```
+npm install
+node tools/build.mjs             baut das Spiel (dieselben Dateien wie für die Apple-App)
+node tools/build-windows.mjs     → dist/Aschenfieber-win32-x64/  und  dist/Aschenfieber-Windows-x64.zip
+```
+
+- Weitergeben: das ZIP verschicken oder hochladen; entpacken, `Aschenfieber.exe` starten. Eine Installation ist nicht nötig.
+- Das Programm ist **nicht signiert**. Windows zeigt beim ersten Start die SmartScreen-Warnung
+  („Weitere Informationen“ → „Trotzdem ausführen“). Ohne Warnung geht es nur mit einem gekauften Signatur-Zertifikat.
+- Start im Vollbild; F11 oder Alt+Eingabe schaltet um, `Aschenfieber.exe --fenster` startet im Fenster.
+  Im Hauptmenü gibt es in dieser Fassung die Taste „Spiel beenden“.
+- Die Hülle lädt nur die eigenen Dateien (Schema `spiel://`), lehnt alle Netzanfragen ab und gibt dem Spiel
+  keinen Zugriff auf den Rechner. Der Spielstand liegt unter `%APPDATA%\Aschenfieber`.
+- Die Laufzeit (Electron, MIT-Lizenz, mit Chromium) bringt ihre Lizenztexte im Programmordner mit.
+
+**Stand:** Die Windows-Fassung wurde unter Linux gebaut und **noch nie unter Windows gestartet**. Geprüft ist dieselbe
+Hülle als Linux-Bau (`node tools/build-windows.mjs linux`, dann `xvfb-run -a node tools/test-desktop.mjs <Programm>`):
+Laden, Kapitelstart, Vollbild-Taste, Beenden, Erhalt des Spielstands, kein Netzzugriff.
+
+## Im Browser spielen
+
+```
+cd web && python3 -m http.server 8000
+```
+
+Dann `http://localhost:8000` öffnen. (Direktes Öffnen der Datei geht nicht, weil der Browser Module nur über HTTP lädt.)
+
+## Steuerung
+
+| Aktion | Tastatur/Maus | Touch | Gamepad |
+|---|---|---|---|
+| Bewegen | W A S D | linker Stick | linker Stick |
+| Umsehen | Maus | rechte Bildschirmhälfte wischen | rechter Stick |
+| Schießen | linke Maustaste | Feuer-Taste | RT |
+| Springen | Leertaste | Sprung-Taste | Y |
+| Ansicht wechseln (Ego / Schulter) | C | Sicht-Taste | Ansicht-Taste (View/Select) |
+| Handgranate werfen | G | Granate-Taste | Steuerkreuz rechts |
+| Zielen | rechte Maustaste | Ziel-Taste | LT |
+| Nachladen | R | Taste | X |
+| Waffe wechseln | 1–6, Mausrad, Tab | Taste | LB / RB |
+| Messer | V | über Waffenwechsel | R3 |
+| Benutzen | E | Taste | A |
+| Verbandskasten | Q oder H | Taste | B |
+| Sprinten | Umschalt | Stick ganz nach vorn | L3 |
+| Lampe | F | Taste | Steuerkreuz oben |
+| Pause | Esc oder P | Taste | Start |
+
+Die genaue Belegung steht im Spiel unter *Steuerung*.
+
+## Aufbau
+
+```
+windows/app/          Windows-Hülle (Electron): main.js öffnet das Fenster, preload.js verbindet Spiel und Hülle
+web/index.html        Oberfläche: Menüs, HUD, Touch-Bedienung
+web/js/main.js        Ablauf, Rendern, Nachbearbeitung (Bloom, Tonwerte, Filmkorn)
+web/js/levels.js      Die fünf Kapitel als Textkarten, Ziele, Notizen
+web/js/level.js       Baut aus einer Karte die Welt: Geometrie, Licht, Tageszeit und Himmel, Türen, Kollision, Wegfindung
+web/js/dressing.js    Ausstattung: Rohre, Möbel, Müll, Tiere; am Schlossplatz Fassaden mit Fensterlaibungen, Dächer, Türme, Graben, Fahrzeuge
+web/js/anatomy.js     Bewegungsgerüst und Ersatzkörper der Gegner, Wunden, Stümpfe, Durchschusslöcher
+web/js/skinned.js     Figuren aus Dateien: das Gerüst führt deren Knochen, Löcher und Stümpfe am echten Körper
+web/js/enemies.js     Gegner: Verhalten, Gang, Trefferzonen, abgetrennte Glieder, Kriechen, Zerreißen, Leichen
+web/js/weapons.js     Waffen (Modelle aus Dateien, Hände, Ersatzmodelle), Schussmechanik, Rückstoß, Nachladen
+web/js/player.js      Bewegung, Sprung, Lampe, Schaden, Kamera (Ego und über die Schulter)
+web/js/avatar.js      Spielfigur der Schulteransicht: Schrittfolge, Arme greifen die Waffe, Zusammenbruch
+web/js/grenade.js     Handgranate: Modell, Wurf, Flugbahn mit Abprallen, Zeitzünder
+web/js/fx.js          Partikel, Blut, Einschüsse, Hülsen, Regen
+web/js/audio.js       Ton: spielt die Aufnahmen aus snd.pack ab (Schüsse, Explosionen, Stimmen, Schritte, Einschläge), mischt berechnete
+                      Schichten dazu und blendet die Musikstücke aus mus/ ineinander; ohne Aufnahmen läuft alles berechnet
+web/js/soundtest.js   Klangtest im Hauptmenü: jeder Klang und jedes Musikstück einzeln zum Anhören
+web/js/reflect.js     Spiegelnder Boden: nasses Pflaster mit Pfützen, glatte Fliesen (Qualität Hoch und Ultra)
+web/js/props.js       Gescannte Gegenstände und Pflanzen (p_*.glb) laden und aufstellen
+web/js/textures.js    Oberflächen: lädt die Fotomaterialien, berechnet Ersatz und alle übrigen Texturen
+web/js/input.js       Tastatur, Maus, Touch, Gamepad, Brücke zur App
+web/assets/           Figuren, Waffen und gescannte Gegenstände als GLB, Fotomaterialien und Himmel in tex/, Tonaufnahmen in snd.pack,
+                      Musik in mus/, dazu LIZENZEN.md
+web/vendor/           Three.js r170 mit den benötigten Zusätzen (unverändert)
+apple/                Xcode-Projekt und Swift-Hülle
+tools/                Bau- und Prüfskripte
+```
+
+## Prüfen
+
+```
+node tools/validate-levels.mjs   Karten: geschlossen, Schlüssel und Ausgang erreichbar
+node tools/logic.mjs             Spielablauf von Kapitel 1 bis zum Abspann (--dist prüft den App-Bau)
+node tools/test.mjs 0            Rauchtest mit Bildschirmfotos (Kapitel 0–4, --touch für Touch-Bedienung)
+node tools/audio.mjs             Ton: kommt in Menü, Spiel, nach Pause und Neuversuch ein Signal an?
+node tools/mix.mjs               Abmischung: Pegel jedes einzelnen Klangs
+node tools/klangtest.mjs         Klangtest im Menü: jede Schaltfläche, jedes Musikstück
+node tools/spiegel.mjs [Ordner]  Spiegelnder Boden auf Stufe Hoch: gebaut, gefüllt, fehlerfrei (der Ablauftest läuft ohne Spiegelschicht,
+                                 weil der Software-Renderer der Prüfumgebung sie nur sehr langsam zeichnet; REFL=1 schaltet sie dort ein)
+node tools/test-desktop.mjs <Programm>   Desktop-Hülle an einem Linux-Bau (siehe „Windows-Fassung bauen“)
+node tools/zombies.mjs           Gegner in einer Reihe, zum Begutachten der Modelle
+node tools/head.mjs              Kopfmodell im Studiolicht (vorn, Halbprofil, Profil)
+node tools/face.mjs              Porträts eines Gegners im Spiel
+node tools/light.mjs             Lichtprobe unter einer Deckenlampe (Schatten, Lichtkegel, Verschattung)
+node tools/motion.mjs            Bewegungsprobe: Bildfolgen von Gang, Lauf, Treffer, Tod und Durchschüssen in Zeitlupe
+node tools/guns.mjs              Waffen in Hüft- und Zielhaltung
+node tools/figures.mjs           Nahaufnahmen der Figuren: Durchschuss, Kopfschuss, abgetrennte Glieder, alle Typen
+node tools/model.mjs doctor      Eine Figur im Studiolicht (vorn, schräg, hinten, Gesicht)
+node tools/scenery.mjs 0 6       Ansichten eines Kapitels (0–4); TOD=day|dusk|night wählt am Schlossplatz die Tageszeit, Q=low|medium|high|ultra die Bildqualität
+```
+
+Die Modelle neu aufbereiten (lädt die Vorlagen von GitHub, braucht Python 3 mit Pillow und numpy):
+
+```
+python3 tools/sndpack.py               Tonpaket snd.pack aus den Quellaufnahmen (SND_SRC, FIREARM zeigen auf die Ordner)
+python3 tools/musik.py                 Musikstücke zuschneiden und angleichen (MUS_SRC zeigt auf die Originale von incompetech.com)
+node tools/polyhaven.mjs <Ordner>      Scans von Poly Haven laden, vereinfachen, als p_*.glb ablegen
+python3 tools/baumbild.py … / node tools/baumbild.mjs …   Tannen: Bilder aus dem dichten Scan, dann als gekreuzte Flächen
+node tools/assets/build.mjs            alles; oder: figures, guns, einzelne Namen wie nurse oder w_pistol
+node tools/assets/side.mjs             Seitenansicht der Waffen mit Maßraster (zum Ausrichten von Griff und Visier)
+node tools/assets/inspect.mjs x.glb    Aufbau einer GLB-Datei
+```
+
+Die Skripte brauchen Playwright mit Chromium.
+
+## Bekannte Grenzen
+
+- **Ton:** Schüsse, Explosionen, Stimmen, Schritte, Einschläge, Türen, Tiere, Regen und Wind sind echte Aufnahmen
+  (gemeinfrei oder CC0, Quellen in `web/assets/LIZENZEN.md`), rund 200 kurze Klänge in `web/assets/snd.pack` (2 MB).
+  Sie werden beim ersten Tastendruck geladen und dekodiert; bis dahin – und falls das Paket fehlt – spielt die berechnete
+  Fassung. Die Schüsse sind Aufnahmen echter Waffen derselben Art (9-mm-Pistole, 9-mm-Maschinenpistole, AR-15,
+  Pumpflinten Kaliber 12, Revolver .38 Special), je eine Aufnahme aus der Nähe und eine aus mittlerer Entfernung mit dem
+  Echo im Freien; genau das abgebildete Modell ist es nicht, und der Revolver wird tiefer gespielt als aufgenommen.
+  Die Begleitmusik ist eingespielt (Kevin MacLeod, CC BY 4.0 – Namensnennung Pflicht, sie steht unter „Mitwirkende“):
+  je Schauplatz ein ruhiges Stück, bei Gefahr blendet das Kampfstück ein, im Endkampf ein eigenes. Fehlen die Dateien in
+  `web/assets/mus/`, spielt die berechnete Begleitung. Der Klangtest im Hauptmenü spielt jeden Klang und jedes Stück einzeln. Pegel misst `node tools/mix.mjs`; wie es klingt,
+  lässt sich in der Entwicklungsumgebung nicht anhören.
+- **Spiegelungen:** Auf den Stufen Hoch und Ultra spiegelt der Boden: nasses Pflaster mit Pfützen und Regenringen (Schlossplatz
+  bei Dämmerung und Nacht, Wald, Kanal), Fliesen und Metallböden matt glänzend. Dafür wird die Szene ein zweites Mal in halber
+  (Ultra: 0,7-facher) Auflösung gezeichnet – das kostet spürbar Rechenzeit und ist deshalb auf Mittel und Niedrig aus
+  (Touch-Geräte starten auf Mittel). Wasser im Burggraben und im Kanal spiegelt weiterhin nur den Himmel. Auf echter
+  Grafikhardware ist der Aufwand nicht gemessen. Ohne echte Schatten (Stufe Niedrig) liegt unter jeder Figur ein weicher Fleck.
+- **Gescannte Gegenstände:** Kisten, Fässer, Mülltonnen, Müllsäcke, Kartons, Betonsperren, Baumstümpfe, Stämme, Steine und
+  Farne sind vereinfachte Scans von Poly Haven. Die Tannen im Wald sind Bilder eines Scans auf zwei gekreuzten Flächen: aus der
+  Entfernung echt, von direkt darunter als Flächen erkennbar. Fehlt eine Datei, baut das Spiel den alten Ersatz.
+- **Sterben der Gegner:** Es gibt sechs Abläufe (Umfallen, Zusammensacken, auf die Knie und vornüber, Pirouette,
+  Rückwärtstaumeln, Salto bei schweren Treffern aus der Nähe), dazu Zerreißen und Kriechen. Alle sind berechnete
+  Bewegungen des Gerüsts, keine aufgenommenen Animationen und keine Ragdoll-Physik: Leichen fallen nicht über Kanten
+  und stützen sich nicht an Wänden ab.
+- **Tiere:** Tauben, kreisende Vögel, Fledermäuse, Katzen, Fuchs und Rehe sind einfache, aus wenigen Flächen gebaute
+  Figuren. Sie flüchten vor Lärm und Explosionen und sind verwundbar; aus der Nähe sehen sie grob aus.
+- **Aufgewirbelter Staub:** Schritte (deutlich erst im Sprint), Absprung und Landung, Schritte und Stürze der Gegner,
+  aufschlagende Glieder, abprallende Granaten und der Mündungsknall dicht über dem Boden wirbeln Staub auf. Menge und
+  Farbe richten sich nach dem Untergrund (viel auf Erde und Pflaster, wenig auf feuchtem Beton und Laborboden); im Wasser
+  spritzt es stattdessen, bei Regen bleibt der Staub fast liegen. Der Staub sind Teilchen ohne Schatten und ohne Wind.
+- **Handgranaten und Filmeffekte:** Die Granate (Taste G) hat einen Zeitzünder von 2,6 s ab dem Wurf, prallt von Wänden,
+  Boden, Decke, Gegenständen und Gegnern ab und wirkt im Umkreis von 7,5 m; hinter einer Wand kommt nur ein Fünftel an.
+  Sie lässt sich nicht „abkochen“ und zeigt keine Wurfbahn an. Fässer, Kisten und Fahrzeuge reagieren auf die Druckwelle;
+  ein brennender Wagen explodiert nach 7 bis 11 Sekunden, bleibt aber als unveränderte Karosserie stehen (kein Wrackmodell).
+  Die Filmeffekte (Lichtstrahlen und Linsenreflexe bei Tag und Dämmerung, Lichtstreifen an hellen Stellen, Bewegungsunschärfe
+  bei Schwenks, Zeitlupe nach großen Explosionen) lassen sich in den Einstellungen abschalten; dann bleibt auch der Blitz
+  einer Explosion schwach. Bei niedriger Bildqualität sind sie aus. Druckwelle und Lichtstrahlen sind Bildschirmeffekte,
+  keine berechnete Lichtausbreitung. Geprüft im Testbrowser ohne Grafikkarte; die Kosten auf echten Geräten sind nicht gemessen.
+- Der Schlossplatz ist nach den kennzeichnenden Merkmalen von Schloss Johannisburg aus dem Gedächtnis gebaut
+  (roter Sandstein, Ecktürme mit welscher Haube, Zwerchhäuser, Steinkreuzfenster, trockener Graben mit Brücke),
+  Fensterzahl und Portal frei gestaltet. Lage und Größe des Schlosses, der Graben und die gesamte Bebauung ringsum
+  (rund 315 Gebäude im Umkreis von 330 m, darunter Stadthalle, Gerichte, Jesuitenkirche, St. Agatha) folgen dagegen dem
+  amtlichen 3D-Gebäudemodell der Bayerischen Vermessungsverwaltung (LoD2, CC BY 4.0): echte Grundrisse, Wandhöhen und
+  Dachformen. Nicht aus den Daten stammen Fenster, Türen, Läden, Farben und Materialien; sie sind je Haus erfunden,
+  Ladenschilder ebenso. Das Gelände ist eingeebnet, Straßenverlauf, Bäume und Brunnen sind frei gesetzt.
+  `tools/geodaten.py` erzeugt daraus `web/js/citygeo.js` (Spielfeldraster und Gebäude); die Felder für Gegner,
+  Fahrzeuge und Fundstücke stehen in `tools/geodaten-felder.json`.
+  Auf dem Platz stehen 31 Befallene in Gruppen (dazu Hinterhalt und Schlosshof); im Freien bemerken sie den Spieler
+  aus 26 m statt 17 m, und weiter als 95 m entfernte Schläfer werden nicht gezeichnet.
+- Die Fotomaterialien zeigen echte Oberflächen, stammen aber nicht vom Schloss selbst; der Sandstein ist eine
+  umgefärbte Aufnahme. Ausstattungsteile (Möbel, Laternen) haben weiterhin berechnete Oberflächen.
+- Die Fahrzeuge sind im Code geformte Karosserien (Limousine, Kombi, Kastenwagen) ohne Vorbild einer Marke,
+  keine Modelle aus Dateien: aus der Nähe bleiben sie einfacher als die Gebäude.
+
+- Schulteransicht: Die Kamera steht rechts hinter der Figur und weicht Wänden, Decke und Boden aus; ganz an der
+  Wand rückt sie so nah heran, dass die Figur ausgeblendet wird. Geschossen wird dorthin, wo das Fadenkreuz steht;
+  der Schuss beginnt auf Höhe der Figur. Die Bewegung der Figur ist berechnet (Schrittfolge, Arme an der Waffe),
+  keine aufgezeichnete Animation: Hände und Finger liegen nur ungefähr am Griff.
+- Einschüsse: Fahrzeuge werden an ihrer echten Karosserie getroffen (Loch im Blech, Sprung in der Scheibe), Kisten
+  an ihren Flächen, Tonnen und Türen an ihrer Oberfläche. Übrige Ausstattung (Marktstände, Absperrungen, Möbel) hat
+  weiterhin eine runde Trefferhülle; Löcher können dort knapp vor der Oberfläche sitzen. Ein Wagen qualmt ab
+  etwa der Hälfte des Schadens und brennt nach rund 13 Pistolentreffern, 10 Gewehrtreffern, einer Revolvertrommel
+  oder drei Schrotladungen; er explodiert nicht.
+- Alle Klänge sind berechnet, keine Aufnahmen. Schüsse, Nachladen und die Stimmen der Befallenen sind aus mehreren
+  Schichten aufgebaut, erreichen aber nicht die Qualität echter Aufnahmen.
+- Ton auf iPhone und iPad: Das Spiel meldet sich als Wiedergabe an, damit es auch bei aktivem Stummschalter
+  klingt. Auf einem echten Gerät ist das nicht geprüft. Unter *Einstellungen → Ton prüfen* gibt es einen Testton.
+- Bildqualität: *Ultra* rendert in voller Bildschirmauflösung (bis 3-fach, auf gewöhnlichen Bildschirmen 1,5-fach
+  überabgetastet) mit Kantenglättung und Verschattung in voller Auflösung; es ist für Rechner mit eigener
+  Grafikkarte gedacht. 2K-Texturen und Relieftiefe gibt es auf *Hoch* und *Ultra* (auf Touch-Geräten 2K nur auf *Ultra*).
+  Umgebungsverschattung läuft auf *Hoch* und *Ultra*; Schatten von Deckenlampen auf *Mittel* (eine Lampe)
+  und *Hoch* (zwei); Lichtkegel auf *Mittel* und *Hoch*. Wie flüssig *Hoch* auf echten Geräten läuft, ist ungeprüft.
+- Getestet nur in Chromium ohne Grafikkarte. Safari, iPhone, iPad und echte Leistung sind ungeprüft.
+- Die Figuren sind handmodellierte Spielfiguren (rund 8 000 Dreiecke), keine Fotoscans; die Hände der
+  Spielfigur und der Endgegner sind weiterhin berechnet. Die Bewegungen stammen aus dem Spiel, nicht aus
+  aufgezeichneten Bewegungsdaten, und die Finger der Gegner greifen nicht um ihre Waffen.
+- Der Revolver ist ein langläufiges Fantasiemodell im Stil alter Perkussionsrevolver, kein Nachbau eines .44 Magnum.
+- Lizenzen: Die Angaben zu den Waffen stammen aus der Herkunftsliste der Sammlung fc-weapons; die Seiten der
+  Urheber waren beim Einbau nicht erreichbar. Vor einer Veröffentlichung dort nachsehen.

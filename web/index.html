@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Aschenfieber</title>
+<meta name="claude:search" content="Aschenfieber ist ein Survival-Horror-Ego-Shooter ab 18 Jahren mit fünf Kapiteln, vier Schwierigkeitsgraden und sechs wechselbaren Waffen. Man kämpft sich mit Maus und Tastatur, Touch oder Gamepad durch ein dunkles Sanatorium, Kanäle, ein Labor und einen verregneten Garten. Düstere 3D-Grafik mit Taschenlampe, Blut und Mündungsfeuer; auch FPS, First-Person-Shooter, Zombie-Horror-Spiel.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Eine dunkle Welt: Tinte, Knochen, Asche und ein einziges Blutrot. Linksbündige, schmale Typografie wie auf Einsatzakten. */
+  color-scheme: dark;
+  --ink: #060809; --panel: rgba(7, 9, 10, 0.84); --bone: #e6dfd0; --ash: #8d9394; --line: rgba(230, 223, 208, 0.16);
+  --blood: #b8141a; --blood-hot: #ff3434; --sick: #b9d857;
+  --display: "Barlow Condensed", "Avenir Next Condensed", "HelveticaNeue-CondensedBold", "Arial Narrow", sans-serif;
+  --body: "Barlow", "Avenir Next", "Helvetica Neue", Arial, sans-serif;
+  --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ink); color: var(--bone); font-family: var(--body); font-size: 16px; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+h1, h2, h3, p { margin: 0; }
+h1, h2 { text-wrap: balance; }
+
+/* ---------- HUD ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; font-family: var(--display); text-transform: uppercase; letter-spacing: 0.06em; display: none; }
+body[data-screen="none"] #hud { display: block; }
+#cross { position: absolute; left: 50%; top: 50%; --g: 10px; transition: opacity 0.12s; }
+#cross.hide { opacity: 0; }
+#cross i { position: absolute; background: rgba(230, 223, 208, 0.85); box-shadow: 0 0 2px #000; }
+#cross i:nth-child(1) { width: 2px; height: 9px; left: -1px; top: calc(-9px - var(--g)); }
+#cross i:nth-child(2) { width: 2px; height: 9px; left: -1px; top: var(--g); }
+#cross i:nth-child(3) { height: 2px; width: 9px; top: -1px; left: calc(-9px - var(--g)); }
+#cross i:nth-child(4) { height: 2px; width: 9px; top: -1px; left: var(--g); }
+#cross b { position: absolute; width: 2px; height: 2px; left: -1px; top: -1px; background: var(--bone); opacity: 0.7; }
+#hitm { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+#hitm.on { opacity: 1; }
+#hitm::before, #hitm::after { content: ""; position: absolute; left: -13px; top: -1px; width: 26px; height: 2px; background: #fff; transform: rotate(45deg); box-shadow: 0 0 3px #000; }
+#hitm::after { transform: rotate(-45deg); }
+#hitm.head::before, #hitm.head::after { background: #ffd24a; }
+#hitm.kill::before, #hitm.kill::after { background: var(--blood-hot); left: -17px; width: 34px; height: 3px; }
+#dmgdir { position: absolute; left: 50%; top: 50%; }
+#dmgdir i { position: absolute; left: -110px; top: -110px; width: 220px; height: 220px; border-radius: 50%; border: 7px solid transparent; border-top-color: rgba(255, 46, 46, 0.9); filter: blur(1px); }
+#objective { position: absolute; left: calc(20px + var(--sl)); top: calc(18px + var(--st)); max-width: min(340px, 44vw); border-left: 3px solid var(--blood); padding: 2px 0 2px 12px; text-shadow: 0 1px 4px #000; }
+#objective span { font-size: 12px; color: var(--ash); letter-spacing: 0.2em; }
+#objective p { font-size: 19px; font-weight: 600; line-height: 1.15; }
+#objective.flash { animation: objflash 1.6s ease-out; }
+@keyframes objflash { 0% { border-left-color: var(--sick); color: var(--sick); transform: translateX(8px); } 100% { transform: none; } }
+#keys { position: absolute; left: calc(35px + var(--sl)); top: calc(78px + var(--st)); display: flex; gap: 8px; }
+#keys i { width: 30px; height: 19px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 0 10px currentColor; background: currentColor; }
+#keys .kx { color: #e0261a; } #keys .ky { color: #2a7bff; }
+#toasts { position: absolute; left: 50%; top: calc(72px + var(--st)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(90vw, 520px); }
+.toast { background: var(--panel); border: 1px solid var(--line); padding: 6px 16px; font-size: 18px; font-weight: 600; animation: toastin 0.18s ease-out; transition: opacity 0.4s; text-align: center; }
+.toast.warn { border-color: var(--blood); color: #ffb0a8; } .toast.key { border-color: var(--sick); color: var(--sick); } .toast.out { opacity: 0; }
+@keyframes toastin { from { transform: translateY(-8px); opacity: 0; } }
+#prompt { position: absolute; left: 50%; bottom: calc(27% + var(--sb)); transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); padding: 8px 18px; font-size: 19px; font-weight: 600; display: none; white-space: nowrap; }
+#prompt.on { display: block; }
+#prompt kbd { font: inherit; background: var(--bone); color: var(--ink); padding: 0 8px; margin-right: 10px; border-radius: 2px; }
+body.touch #prompt kbd { display: none; }
+#boss { position: absolute; left: 50%; top: calc(20px + var(--st)); transform: translateX(-50%); width: min(46vw, 560px); display: none; text-align: center; }
+#boss.on { display: block; }
+#boss label { font-size: 17px; font-weight: 700; letter-spacing: 0.24em; color: #ffb0a8; text-shadow: 0 1px 4px #000; }
+#boss div { height: 9px; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--line); margin-top: 4px; }
+#boss div i { display: block; height: 100%; background: linear-gradient(90deg, #6a0a0e, var(--blood-hot)); transform-origin: left; transition: transform 0.2s; }
+#health { position: absolute; left: calc(20px + var(--sl)); bottom: calc(18px + var(--sb)); width: 230px; text-shadow: 0 1px 4px #000; }
+#health .row { display: flex; align-items: baseline; gap: 10px; }
+#hpnum { font-size: 46px; font-weight: 700; line-height: 0.9; font-variant-numeric: tabular-nums; }
+#health small { font-size: 13px; color: var(--ash); letter-spacing: 0.2em; }
+#health .kit { margin-left: auto; font-size: 17px; font-weight: 600; } #health .kit b { color: var(--blood-hot); margin-right: 4px; }
+.bar { height: 7px; background: rgba(0, 0, 0, 0.6); border: 1px solid var(--line); margin-top: 6px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--bone); transform-origin: left; transition: transform 0.15s; }
+#health.low #hpnum { color: var(--blood-hot); } #health.low #hpbar { background: var(--blood-hot); }
+#stamwrap { height: 3px; opacity: 0; transition: opacity 0.3s; } #stamwrap.on { opacity: 1; } #stam { background: var(--sick); }
+#ammo { position: absolute; right: calc(20px + var(--sr)); bottom: calc(18px + var(--sb)); text-align: right; text-shadow: 0 1px 4px #000; }
+#wname { font-size: 15px; color: var(--ash); letter-spacing: 0.16em; }
+#ammo .count { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+#mag { font-size: 58px; font-weight: 700; line-height: 0.95; } #mag.low { color: var(--blood-hot); }
+#res { font-size: 24px; color: var(--ash); font-weight: 600; min-width: 62px; text-align: left; }
+#gren { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 15px; color: var(--bone); font-variant-numeric: tabular-nums; }
+#gren i { width: 11px; height: 13px; border-radius: 46% 46% 50% 50%; background: #6f7f4c; box-shadow: 0 -4px 0 -2px #a9aeb2, inset -2px -2px 0 rgba(0, 0, 0, .35); }
+#gren.none { opacity: 0.35; }
+#slots { display: flex; gap: 5px; justify-content: flex-end; margin-top: 4px; }
+#slots span { font-size: 12px; padding: 2px 7px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.45); color: var(--ash); }
+#slots span i { font-style: normal; margin-right: 5px; opacity: 0.6; }
+#slots span.cur { color: var(--ink); background: var(--bone); border-color: var(--bone); }
+body.touch #slots span i { display: none; }
+
+/* ---------- Touch ---------- */
+#touch { position: fixed; inset: 0; display: none; touch-action: none; }
+body.touch[data-screen="none"] #touch { display: block; }
+#joy { position: absolute; width: 124px; height: 124px; margin: -62px 0 0 -62px; border-radius: 50%; border: 2px solid rgba(230, 223, 208, 0.28); background: rgba(0, 0, 0, 0.18); display: none; pointer-events: none; }
+#joyknob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(230, 223, 208, 0.4); transform: translate(-50%, -50%); }
+.tb { position: absolute; border-radius: 50%; border: 2px solid rgba(230, 223, 208, 0.4); background: rgba(6, 8, 9, 0.42); color: var(--bone); font-family: var(--display); font-weight: 700; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; display: grid; place-items: center; padding: 0; }
+.tb.on { background: rgba(230, 223, 208, 0.34); }
+#t-fire { right: calc(30px + var(--sr)); bottom: calc(96px + var(--sb)); width: 92px; height: 92px; border-color: rgba(255, 60, 60, 0.75); font-size: 16px; }
+#t-aim { right: calc(138px + var(--sr)); bottom: calc(92px + var(--sb)); width: 62px; height: 62px; }
+#t-reload { right: calc(120px + var(--sr)); bottom: calc(170px + var(--sb)); width: 56px; height: 56px; }
+#t-next { right: calc(44px + var(--sr)); bottom: calc(204px + var(--sb)); width: 56px; height: 56px; }
+#t-jump { right: calc(44px + var(--sr)); bottom: calc(22px + var(--sb)); width: 62px; height: 62px; }
+#t-heal { left: calc(262px + var(--sl)); bottom: calc(20px + var(--sb)); width: 52px; height: 52px; border-color: rgba(255, 60, 60, 0.6); }
+#t-gren { left: calc(326px + var(--sl)); bottom: calc(20px + var(--sb)); width: 56px; height: 56px; font-size: 10px; border-color: rgba(190, 200, 120, 0.6); }
+#t-flash { right: calc(86px + var(--sr)); top: calc(14px + var(--st)); width: 46px; height: 46px; font-size: 11px; }
+#t-view { right: calc(148px + var(--sr)); top: calc(14px + var(--st)); width: 46px; height: 46px; font-size: 11px; }
+#t-pause { right: calc(24px + var(--sr)); top: calc(14px + var(--st)); width: 46px; height: 46px; }
+#t-act { left: 50%; bottom: calc(14% + var(--sb)); margin-left: -74px; width: 148px; height: 50px; border-radius: 6px; border-color: var(--sick); color: var(--sick); display: none; font-size: 15px; }
+body.can-interact #t-act { display: grid; }
+#rotate { position: fixed; inset: 0; background: var(--ink); display: none; place-items: center; text-align: center; padding: 24px; font-family: var(--display); font-size: 24px; text-transform: uppercase; letter-spacing: 0.1em; z-index: 20; }
+@media (orientation: portrait) and (pointer: coarse) { #rotate { display: grid; } }
+
+/* ---------- Bildschirme ---------- */
+.screen { position: fixed; inset: 0; display: none; padding: calc(28px + var(--st)) calc(clamp(18px, 5vw, 72px) + var(--sr)) calc(28px + var(--sb)) calc(clamp(18px, 5vw, 72px) + var(--sl)); overflow: auto; -webkit-overflow-scrolling: touch; }
+.screen.on { display: grid; }
+.screen::before { content: ""; position: fixed; inset: 0; background: linear-gradient(90deg, rgba(4, 5, 6, 0.93) 0%, rgba(4, 5, 6, 0.72) 46%, rgba(4, 5, 6, 0.3) 100%); z-index: -1; }
+.eyebrow { font-family: var(--display); font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--ash); }
+.title { font-family: var(--display); font-weight: 700; text-transform: uppercase; line-height: 0.9; letter-spacing: 0.01em; font-size: clamp(46px, 9.5vw, 132px); }
+.title em { font-style: normal; color: var(--blood); }
+h2 { font-family: var(--display); font-weight: 700; text-transform: uppercase; font-size: clamp(34px, 5vw, 60px); line-height: 1; }
+.lead { max-width: 62ch; line-height: 1.55; color: #cfc8ba; white-space: pre-line; }
+.btn { font-family: var(--display); font-weight: 600; font-size: 22px; letter-spacing: 0.08em; text-transform: uppercase; background: none; border: 0; border-left: 3px solid transparent; padding: 7px 16px; text-align: left; color: var(--bone); transition: border-color 0.12s, background 0.12s, padding 0.12s; }
+.btn:hover, .btn:focus-visible { border-left-color: var(--blood); background: rgba(184, 20, 26, 0.16); padding-left: 24px; outline: none; }
+.btn.primary { background: var(--blood); border-left-color: var(--blood); padding: 11px 26px; }
+.btn.primary:hover, .btn.primary:focus-visible { background: #d21a21; padding-left: 26px; }
+.btn[hidden] { display: none; }
+.stack { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.col { display: flex; flex-direction: column; gap: 18px; margin-block: auto; max-width: 720px; }
+
+#s-age { justify-items: start; }
+#s-age::before { background: rgba(4, 5, 6, 0.9); }
+.age { font-family: var(--display); font-weight: 700; font-size: clamp(90px, 16vw, 190px); line-height: 0.8; color: var(--blood); }
+
+#s-menu { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: clamp(20px, 4vw, 60px); }
+#s-menu .left { display: flex; flex-direction: column; gap: 22px; margin-top: auto; }
+#s-menu .right { display: flex; flex-direction: column; gap: 18px; margin-top: auto; }
+#diffs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.diff { text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.diff b { font-family: var(--display); font-size: 20px; text-transform: uppercase; letter-spacing: 0.06em; }
+.diff span { font-size: 13px; color: var(--ash); line-height: 1.3; }
+.todrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; } .tod { font-family: var(--display); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bone); background: var(--panel); border: 1px solid var(--line); padding: 7px 14px; cursor: pointer; } .tod.sel { border-color: var(--blood); background: rgba(184, 20, 26, 0.22); } .tod:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+.diff.sel { border-color: var(--blood); background: rgba(184, 20, 26, 0.22); } .diff.sel span { color: var(--bone); }
+.diff:focus-visible, .chap:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
+#chapters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.chap { text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; }
+.chap i { font-style: normal; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ash); }
+.chap b { font-family: var(--display); font-size: 18px; text-transform: uppercase; overflow-wrap: anywhere; }
+.chap:disabled { opacity: 0.35; cursor: default; } .chap:not(:disabled):hover { border-color: var(--blood); }
+@media (max-width: 760px) { #s-menu { grid-template-columns: 1fr; } #chapters { grid-template-columns: 1fr 1fr; } }
+
+.panel { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 3vw, 30px); display: flex; flex-direction: column; gap: 16px; margin-block: auto; width: min(100%, 760px); }
+.rowset { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) 64px; gap: 12px; align-items: center; }
+.rowset label { font-family: var(--display); font-size: 19px; text-transform: uppercase; letter-spacing: 0.06em; }
+.rowset output { font-variant-numeric: tabular-nums; color: var(--ash); text-align: right; }
+input[type=range] { width: 100%; accent-color: var(--blood); } input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--blood); }
+select { background: var(--ink); border: 1px solid var(--line); padding: 6px 8px; }
+.keys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.keys h3 { font-family: var(--display); font-size: 20px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--blood-hot); margin-bottom: 6px; }
+.keys dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 14px; } .keys dt { color: var(--ash); white-space: nowrap; } .keys dd { margin: 0; }
+@media (max-width: 760px) { .keys { grid-template-columns: 1fr; } .rowset { grid-template-columns: 1fr 1fr 56px; } }
+#d-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 24px; margin: 0; }
+#d-stats dt { font-family: var(--display); font-size: 13px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ash); }
+#d-stats dd { margin: 0; font-family: var(--display); font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rank { display: flex; align-items: baseline; gap: 14px; } #d-rank { font-family: var(--display); font-weight: 700; font-size: 96px; line-height: 0.8; color: var(--blood-hot); }
+#s-dead::before { background: radial-gradient(circle at 50% 50%, rgba(90, 0, 0, 0.55), rgba(4, 0, 0, 0.94)); }
+#lens { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#lens i { position: absolute; border-radius: 46% 54% 58% 42% / 51% 43% 57% 49%; background: radial-gradient(ellipse at 45% 40%, rgba(58, 50, 40, .62) 0 22%, rgba(46, 40, 33, .42) 48%, rgba(40, 35, 30, .16) 66%, transparent 76%); filter: blur(1.6px); animation: lens 5s ease-in forwards; }
+@keyframes lens { 0% { opacity: 0; } 4% { opacity: 1; } 55% { opacity: .8; } 100% { opacity: 0; margin-top: 2.5vmin; } }
+#gore { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#gore i { position: absolute; border-radius: 47% 53% 61% 39% / 44% 58% 42% 56%; background: radial-gradient(ellipse at 42% 38%, rgba(120, 6, 6, .88) 0 28%, rgba(84, 2, 2, .8) 46%, rgba(60, 0, 0, .35) 62%, transparent 72%); filter: blur(.6px); animation: gore 3s ease-in forwards; }
+@keyframes gore { 0% { opacity: 0; scale: .5; } 5% { opacity: .95; scale: 1; } 55% { opacity: .8; } 100% { opacity: 0; translate: 0 5vmin; scale: 1 1.25; } }
+.credits { display: grid; gap: 8px; font-size: 14px; line-height: 1.5; text-align: left; max-height: 58vh; overflow-y: auto; padding-right: 6px; overflow-wrap: anywhere; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; } .chip { font: inherit; font-size: 13px; color: inherit; background: rgba(255,255,255,.07); border: 1px solid var(--line); padding: 6px 10px; cursor: pointer; } .chip:hover, .chip:focus-visible { background: rgba(184,20,26,.3); outline: none; } .chip:active { background: var(--blood); }
+.credits h3 { margin: 8px 0 0; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; opacity: .7; }
+.credits p, .credits ul { margin: 0; } .credits ul { padding-left: 1.2em; } .credits .fine { opacity: .7; font-size: 12.5px; }
+#s-note .panel { background: #d9d0b8; color: #1b1a16; border: 0; box-shadow: 0 20px 60px #000; max-width: 620px; }
+#s-note .lead { color: #2a2822; } #s-note h2 { font-size: 30px; } #s-note .btn { color: #1b1a16; }
+#loading { position: fixed; inset: 0; background: var(--ink); display: none; place-items: center; z-index: 15; font-family: var(--display); text-transform: uppercase; letter-spacing: 0.3em; color: var(--ash); text-align: center; }
+#loading.on { display: grid; } #loading b { display: block; color: var(--bone); font-size: 34px; letter-spacing: 0.1em; margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .toast, #objective.flash { animation: none; } }
+@media (max-height: 460px) { .title { font-size: clamp(40px, 13vh, 80px); } .btn { font-size: 19px; padding: 5px 14px; } #s-menu .left { gap: 12px; } .screen { padding-top: calc(14px + var(--st)); padding-bottom: calc(14px + var(--sb)); } #hpnum { font-size: 36px; } #mag { font-size: 44px; } }
+</style>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js", "three/addons/": "./vendor/addons/" } }</script>
+</head>
+<body data-screen="age">
+<canvas id="c" tabindex="-1"></canvas>
+
+<div id="hud">
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div>
+  <div id="hitm"></div>
+  <div id="dmgdir"></div>
+  <div id="gore"></div>
+  <div id="lens"></div>
+  <div id="objective"><span>Ziel</span><p id="obj-text"></p></div>
+  <div id="keys"></div>
+  <div id="toasts"></div>
+  <div id="prompt"><kbd>E</kbd><span id="prompt-text"></span></div>
+  <div id="boss"><label id="boss-name"></label><div><i id="boss-bar"></i></div></div>
+  <div id="health">
+    <div class="row"><span id="hpnum">100</span><small>Vital</small><span class="kit"><b>+</b><span id="med">1</span></span></div>
+    <div class="bar"><i id="hpbar"></i></div>
+    <div class="bar" id="stamwrap"><i id="stam"></i></div>
+  </div>
+  <div id="ammo">
+    <div id="wname"></div>
+    <div class="count"><span id="mag">15</span><span id="res">/ 30</span></div>
+    <div id="gren" title="Handgranaten"><i></i><span id="gren-n">2</span></div>
+    <div id="slots"></div>
+  </div>
+</div>
+
+<div id="touch">
+  <div id="joy"><div id="joyknob"></div></div>
+  <button class="tb" id="t-fire" data-act="fire">Feuer</button>
+  <button class="tb" id="t-aim" data-act="aim">Ziel</button>
+  <button class="tb" id="t-reload" data-act="reload">Laden</button>
+  <button class="tb" id="t-next" data-act="next">Waffe</button>
+  <button class="tb" id="t-jump" data-act="jump">Sprung</button>
+  <button class="tb" id="t-heal" data-act="heal">Heilen</button>
+  <button class="tb" id="t-gren" data-act="grenade">Granate</button>
+  <button class="tb" id="t-view" data-act="view">Sicht</button>
+  <button class="tb" id="t-flash" data-act="flash">Licht</button>
+  <button class="tb" id="t-pause" data-act="pause">II</button>
+  <button class="tb" id="t-act" data-act="interact">Benutzen</button>
+</div>
+
+<section class="screen on" id="s-age">
+  <div class="col">
+    <div class="age">18+</div>
+    <h2>Nur für Erwachsene</h2>
+    <p class="lead">Aschenfieber zeigt drastische Gewalt, Blut und Horrorszenen. Das Spiel enthält schnelle Lichtblitze durch Mündungsfeuer und Gewitter.</p>
+    <div class="stack"><button class="btn primary" data-go="age" autofocus>Ich bin mindestens 18 Jahre alt</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-menu">
+  <div class="left">
+    <div>
+      <div class="eyebrow">Seuchenschutzkommando Asche</div>
+      <h1 class="title">Aschen<em>fieber</em></h1>
+    </div>
+    <div class="stack">
+      <button class="btn primary" data-go="newgame">Neues Spiel</button>
+      <button class="btn" id="btn-continue" data-go="continue" hidden>Fortsetzen</button>
+      <button class="btn" data-go="settings">Einstellungen</button>
+      <button class="btn" data-go="controls">Steuerung</button>
+      <button class="btn" data-go="sounds">Klangtest</button>
+      <button class="btn" data-go="credits">Quellen und Lizenzen</button>
+      <button class="btn" id="btn-exit" data-go="exit" hidden>Spiel beenden</button>
+    </div>
+  </div>
+  <div class="right">
+    <div><div class="eyebrow">Schwierigkeit</div></div>
+    <div id="diffs"></div>
+    <div><div class="eyebrow">Kapitel</div></div>
+    <div id="chapters"></div>
+  </div>
+</section>
+
+<section class="screen" id="s-settings">
+  <div class="panel">
+    <h2>Einstellungen</h2>
+    <div class="rowset"><label for="set-sens">Empfindlichkeit</label><input type="range" id="set-sens" min="0.3" max="2.5" step="0.05"><output id="set-sens-v"></output></div>
+    <div class="rowset"><label for="set-vol">Lautstärke</label><input type="range" id="set-vol" min="0" max="1" step="0.05"><output id="set-vol-v"></output></div>
+    <div class="rowset"><label for="set-test">Ton prüfen</label><button class="btn" id="set-test" type="button">Testton abspielen</button><output id="set-test-v"></output></div>
+    <p class="lead" id="set-test-hint" style="font-size:14px" hidden>Kein Ton zu hören? Lautstärke am Gerät erhöhen. Auf iPhone und iPad zusätzlich den Stummschalter ausschalten.</p>
+    <div class="rowset"><label for="set-fov">Sichtfeld</label><input type="range" id="set-fov" min="60" max="95" step="1"><output id="set-fov-v"></output></div>
+    <div class="rowset"><label for="set-q">Grafik</label><select id="set-q"><option value="auto">Automatisch</option><option value="low">Niedrig</option><option value="medium">Mittel</option><option value="high">Hoch</option><option value="ultra">Ultra</option></select><span></span></div>
+    <div class="rowset"><label for="set-inv">Y-Achse umkehren</label><input type="checkbox" id="set-inv"><span></span></div>
+    <div class="rowset"><label for="set-tp">Schulteransicht (hinter der Figur)</label><input type="checkbox" id="set-tp"><span></span></div>
+    <div class="rowset"><label for="set-cine">Filmeffekte (Lichtstrahlen, Linsenreflexe, Bewegungsunschärfe, Zeitlupe)</label><input type="checkbox" id="set-cine"><span></span></div>
+    <p class="lead" style="font-size:14px">Die Texturauflösung der Grafikstufe gilt ab dem nächsten Start. Bei niedriger Bildrate senkt das Spiel die Auflösung von selbst.</p>
+    <div class="stack"><button class="btn primary" data-go="back">Zurück</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-controls">
+  <div class="panel">
+    <h2>Steuerung</h2>
+    <div class="keys">
+      <div><h3 id="h-keys">Mac</h3><dl id="dl-keys"><dt>W A S D</dt><dd>Bewegen</dd><dt>Maus</dt><dd>Umsehen</dd><dt>Linke Taste</dt><dd>Feuern</dd><dt>Rechte Taste</dt><dd>Zielen</dd><dt>R</dt><dd>Nachladen</dd><dt>1–6, Mausrad</dt><dd>Waffe wechseln</dd><dt>Shift</dt><dd>Sprinten</dd><dt>Leertaste</dt><dd>Springen</dd><dt>F</dt><dd>Taschenlampe</dd><dt>Q</dt><dd>Verbandskasten</dd><dt>E</dt><dd>Benutzen</dd><dt>V</dt><dd>Messer</dd><dt>C</dt><dd>Ansicht wechseln (Ego / Schulter)</dd><dt>G</dt><dd>Handgranate werfen</dd><dt>Esc</dt><dd>Pause</dd></dl></div>
+      <div><h3>iPhone und iPad</h3><dl><dt>Linke Seite</dt><dd>Bewegen, ganz nach vorn sprinten</dd><dt>Rechte Seite</dt><dd>Umsehen</dd><dt>Feuer</dt><dd>Feuern, dabei ziehen zum Zielen</dd><dt>Ziel</dt><dd>Über Kimme und Korn zielen</dd><dt>Waffe</dt><dd>Nächste Waffe</dd><dt>Sprung</dt><dd>Springen, auch auf Kisten</dd><dt>Sicht</dt><dd>Ansicht wechseln (Ego / Schulter)</dd><dt>Granate</dt><dd>Handgranate werfen</dd><dt>Zielhilfe</dt><dd>Zieht Schüsse leicht zum Gegner</dd></dl></div>
+      <div><h3>Gamepad</h3><dl><dt>Sticks</dt><dd>Bewegen, Umsehen</dd><dt>RT / LT</dt><dd>Feuern / Zielen</dd><dt>X</dt><dd>Nachladen</dd><dt>RB / LB</dt><dd>Waffe wechseln</dd><dt>Y</dt><dd>Springen</dd><dt>A</dt><dd>Benutzen</dd><dt>B</dt><dd>Verbandskasten</dd><dt>L3</dt><dd>Sprinten</dd><dt>Steuerkreuz oben</dt><dd>Taschenlampe</dd><dt>Ansicht-Taste</dt><dd>Ansicht wechseln</dd><dt>Steuerkreuz rechts</dt><dd>Handgranate werfen</dd></dl></div>
+    </div>
+    <div class="stack"><button class="btn primary" data-go="back">Zurück</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-sounds">
+  <div class="panel">
+    <h2>Klangtest</h2>
+    <p class="lead" style="font-size:14px" id="snd-state"></p>
+    <div class="credits" id="snd-list"></div>
+    <div class="stack"><button class="btn primary" data-go="sndback">Zurück</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-credits">
+  <div class="panel">
+    <h2>Quellen und Lizenzen</h2>
+    <div class="credits">
+      <h3>Figuren</h3>
+      <p>Die Körper der Infizierten beruhen auf Figuren aus <b>Microsoft Rocketbox</b> (Copyright © 2020 Microsoft, MIT-Lizenz), github.com/microsoft/Microsoft-Rocketbox. Für das Spiel wurden sie zu Untoten umgemalt. Auch die Spielfigur der Schulteransicht stammt aus dieser Sammlung (unverändert bis auf verkleinerte Texturen).</p>
+      <h3>Waffen</h3>
+      <p>Aus der Sammlung <b>fc-weapons</b> (Copyright © 2026 Christian Deacon, MIT-Lizenz), github.com/zees-games/fc-weapons. Texturen verkleinert.</p>
+      <ul>
+        <li><b>Pistole:</b> „Service Pistol“ von Mateusz Sadek, Poly Haven, CC0 1.0</li>
+        <li><b>Schrotflinte:</b> „Remington 870 Police Magnum 12 Gauge Shotgun“ von 8sianDude, Sketchfab, CC BY 4.0, verändert</li>
+        <li><b>Maschinenpistole:</b> „MP5 Submachine Gun“ von Rotuma, Sketchfab, CC BY 4.0, verändert</li>
+        <li><b>Sturmgewehr:</b> „Classic M4“ von SpatialNeglect, Sketchfab, CC BY 4.0, verändert</li>
+        <li><b>Revolver:</b> „Monster Hunter's .666 Cal Revolver“ von Mateusz Woliński, Sketchfab, CC BY 4.0, verändert</li>
+        <li><b>Messer:</b> aus fc-weapons, CC0 1.0</li>
+      </ul>
+      <h3>Oberflächen und Himmel</h3>
+      <p>Fotomaterialien für Wände, Böden, Decken, Dächer und Holz sowie die beiden Himmelsaufnahmen: <b>Poly Haven</b> (polyhaven.com), CC0 1.0, verkleinert und teils umgefärbt. Die einzelnen Vorlagen stehen in <code>assets/LIZENZEN.md</code>.</p>
+      <h3>Gebäude am Schlossplatz</h3>
+      <p>Grundrisse, Höhen und Dachformen der Bebauung um das Schloss: 3D-Gebäudemodell (LoD2) der <b>Bayerischen Vermessungsverwaltung</b> – www.geodaten.bayern.de, CC BY 4.0, Ausschnitt gedreht und eingeebnet. Fenster, Türen, Farben und Materialien sind frei gestaltet; das Schloss ist ein eigenes Modell.</p>
+      <h3>Ton</h3>
+      <p>Schüsse, Explosionen, Stimmen der Befallenen, Schritte, Einschläge, Türen, Tiere, Regen und Wind sind echte Aufnahmen, alle gemeinfrei oder unter CC0 1.0: von <b>PDsounds.org</b> und weiteren Urhebern über Wikimedia Commons, von <b>Kenney</b> (kenney.nl) sowie von Urhebern bei <b>OpenGameArt</b> und <b>Freesound</b>. Die Schüsse sind echte Waffenaufnahmen aus der <b>Free Firearm Sound Library</b> von Ylmir (CC0). Zugeschnitten, im Pegel angeglichen und im Spiel verfremdet. Jede Aufnahme steht mit ihrer Quelle in <code>assets/LIZENZEN.md</code>.</p>
+      <h3>Musik</h3>
+      <p>„Zombie Hoodoo“, „Bent and Broken“, „SCP-x2x (Unseen Presence)“, „Ossuary 6 - Air“, „Zombie Chase“, „Death and Axes“ – <b>Kevin MacLeod</b> (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License, http://creativecommons.org/licenses/by/4.0/. Gekürzt und im Klang angepasst.</p>
+      <h3>Gegenstände und Pflanzen</h3>
+      <p>Kisten, Fässer, Mülltonnen, Betonsperren, Baumstümpfe, Farne und Tannen sind Scans von <b>Poly Haven</b> (polyhaven.com, CC0), für das Spiel vereinfacht.</p>
+      <h3>Technik</h3>
+      <p><b>three.js</b> (Copyright © 2010–2024 three.js authors, MIT-Lizenz). Alles Übrige – Raumaufbau, Licht, Bewegungen – wird vom Spiel selbst berechnet.</p>
+      <p class="fine">Lizenztexte, Links zu den Vorlagen und die Liste aller Änderungen stehen in der Datei <code>assets/LIZENZEN.md</code>, die dem Spiel beiliegt. CC BY 4.0: creativecommons.org/licenses/by/4.0</p>
+    </div>
+    <div class="stack"><button class="btn primary" data-go="back">Zurück</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-brief">
+  <div class="col">
+    <div class="eyebrow" id="b-chap"></div>
+    <h2 id="b-title"></h2>
+    <div class="eyebrow" id="b-sub"></div>
+    <p class="lead" id="b-text"></p>
+    <div class="eyebrow" id="b-diff"></div>
+    <div id="b-tod" hidden><div class="eyebrow">Tageszeit</div><div class="todrow"><button class="tod" type="button" data-tod="day">Tag</button><button class="tod" type="button" data-tod="dusk">Abenddämmerung</button><button class="tod" type="button" data-tod="night">Regennacht</button></div></div>
+    <div class="stack"><button class="btn primary" data-go="begin">Einsatz beginnen</button><button class="btn" data-go="quit">Zum Hauptmenü</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-pause">
+  <div class="col">
+    <div class="eyebrow">Pause</div>
+    <h2>Luft holen</h2>
+    <div class="stack"><button class="btn primary" data-go="resume">Weiterspielen</button><button class="btn" data-go="retry">Kapitel neu starten</button><button class="btn" data-go="pset">Einstellungen</button><button class="btn" data-go="pctl">Steuerung</button><button class="btn" data-go="quit">Zum Hauptmenü</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-dead">
+  <div class="col">
+    <div class="eyebrow">Einsatz gescheitert</div>
+    <h1 class="title">Du bist <em>tot</em></h1>
+    <div class="stack"><button class="btn primary" data-go="retry">Erneut versuchen</button><button class="btn" data-go="quit">Zum Hauptmenü</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-done">
+  <div class="panel">
+    <h2 id="d-title"></h2>
+    <dl id="d-stats"></dl>
+    <div class="rank"><span class="eyebrow">Wertung</span><span id="d-rank">A</span></div>
+    <div class="stack"><button class="btn primary" data-go="next" id="d-next">Nächstes Kapitel</button><button class="btn" data-go="quit">Zum Hauptmenü</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-end">
+  <div class="col">
+    <div class="eyebrow">Ende</div>
+    <h1 class="title">Morgen<em>grauen</em></h1>
+    <p class="lead" id="e-text"></p>
+    <div class="eyebrow" id="e-diff"></div>
+    <div class="stack"><button class="btn primary" data-go="quit">Zum Hauptmenü</button></div>
+  </div>
+</section>
+
+<section class="screen" id="s-note">
+  <div class="panel">
+    <h2 id="n-title"></h2>
+    <p class="lead" id="n-text"></p>
+    <div class="stack"><button class="btn" data-go="closenote">Weglegen</button></div>
+  </div>
+</section>
+
+<div id="loading" class="on"><div>Lade<b id="loading-text">Aschenfieber</b></div></div>
+<div id="rotate">Bitte halte das Gerät quer.</div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
