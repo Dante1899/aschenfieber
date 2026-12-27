@@ -147,7 +147,9 @@ web/js/levels.js      Die fünf Kapitel als Textkarten, Ziele, Notizen
 web/js/level.js       Baut aus einer Karte die Welt: Geometrie, Licht, Tageszeit und Himmel, Türen, Kollision, Wegfindung
 web/js/dressing.js    Ausstattung: Rohre, Möbel, Müll, Tiere; am Schlossplatz Fassaden mit Fensterlaibungen, Dächer, Türme, Graben, Fahrzeuge
 web/js/anatomy.js     Bewegungsgerüst und Ersatzkörper der Gegner, Wunden, Stümpfe, Durchschusslöcher
-web/js/skinned.js     Figuren aus Dateien: das Gerüst führt deren Knochen, Löcher und Stümpfe am echten Körper
+web/js/skinned.js     Figuren aus Dateien: das Gerüst führt deren Knochen, Löcher und Stümpfe am echten Körper; Gang, Lauf und Stand
+                      kommen aus Bewegungsaufnahmen und werden mit den berechneten Reaktionen gemischt
+web/js/mocap.js       Die Bewegungsaufnahmen, umgerechnet auf das Gerüst (erzeugt von tools/mocap.mjs)
 web/js/enemies.js     Gegner: Verhalten, Gang, Trefferzonen, abgetrennte Glieder, Kriechen, Zerreißen, Leichen
 web/js/weapons.js     Waffen (Modelle aus Dateien, Hände, Ersatzmodelle), Schussmechanik, Rückstoß, Nachladen
 web/js/player.js      Bewegung, Sprung, Lampe, Schaden, Kamera (Ego und über die Schulter)
@@ -155,14 +157,16 @@ web/js/avatar.js      Spielfigur der Schulteransicht: Schrittfolge, Arme greifen
 web/js/grenade.js     Handgranate: Modell, Wurf, Flugbahn mit Abprallen, Zeitzünder
 web/js/fx.js          Partikel (Rauch, Flammen und Staub mit Wolkenformen, weich in die Szene geblendet), Blut, Einschüsse, Hülsen, Regen
 web/js/audio.js       Ton: spielt die Aufnahmen aus snd.pack ab (Schüsse, Explosionen, Stimmen, Schritte, Einschläge), mischt berechnete
-                      Schichten dazu und blendet die Musikstücke aus mus/ ineinander; ohne Aufnahmen läuft alles berechnet
+                      Schichten dazu und blendet die Musikstücke aus mus/ ineinander; ohne Aufnahmen läuft alles berechnet.
+                      Wände dämpfen, was dahinter klingt; der Hall richtet sich nach dem freien Raum um den Spieler; je Kapitel
+                      läuft eine aufgenommene Umgebung als Schleife
 web/js/soundtest.js   Klangtest im Hauptmenü: jeder Klang und jedes Musikstück einzeln zum Anhören
 web/js/reflect.js     Spiegelnder Boden: nasses Pflaster mit Pfützen, glatte Fliesen (Qualität Hoch und Ultra)
 web/js/props.js       Gescannte Gegenstände und Pflanzen (p_*.glb) laden und aufstellen
 web/js/textures.js    Oberflächen: lädt die Fotomaterialien, berechnet Ersatz und alle übrigen Texturen
 web/js/input.js       Tastatur, Maus, Touch, Gamepad, Brücke zur App
 web/assets/           Figuren, Waffen und gescannte Gegenstände als GLB, Fotomaterialien und Himmel in tex/, Tonaufnahmen in snd.pack,
-                      Musik in mus/, dazu LIZENZEN.md
+                      Musik und Umgebungsaufnahmen in mus/, dazu LIZENZEN.md
 web/vendor/           Three.js r170 mit den benötigten Zusätzen (unverändert)
 apple/                Xcode-Projekt und Swift-Hülle
 tools/                Bau- und Prüfskripte
@@ -198,6 +202,8 @@ Die Modelle neu aufbereiten (lädt die Vorlagen von GitHub, braucht Python 3 mit
 python3 tools/sndpack.py               Tonpaket snd.pack aus den Quellaufnahmen (SND_SRC, FIREARM zeigen auf die Ordner)
 python3 tools/musik.py                 Musikstücke zuschneiden und angleichen (MUS_SRC zeigt auf die Originale von incompetech.com)
 node tools/polyhaven.mjs <Ordner>      Scans von Poly Haven laden, vereinfachen, als p_*.glb ablegen
+node tools/mocap.mjs <Ordner>          Bewegungsaufnahmen (Rocketbox, als GLB gewandelt) auf das Gerüst der Gegner umrechnen → web/js/mocap.js
+python3 -I tools/ambiente.py <Ordner>  Umgebungsaufnahmen (Freesound, CC0) zu Schleifen aufbereiten → web/assets/mus/amb_*.mp3
 python3 tools/baumbild.py … / node tools/baumbild.mjs …   Tannen: Bilder aus dem dichten Scan, dann als gekreuzte Flächen
 node tools/assets/build.mjs            alles; oder: figures, guns, einzelne Namen wie nurse oder w_pistol
 node tools/assets/side.mjs             Seitenansicht der Waffen mit Maßraster (zum Ausrichten von Griff und Visier)

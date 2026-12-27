@@ -483,11 +483,11 @@ export function dress(L) {
           if (bridge) { put('facade', TPL.c16, 1.5, 0.06, 1.5, 0, -PIT + 0.9, 0.01, STONE, Math.PI / 2, 0, 0); put('matte', TPL.c16, 1.25, 0.08, 1.25, 0, -PIT + 0.9, 0.02, 0x0b0a09, Math.PI / 2, 0, 0); } }); }
       if (chance(0.22)) { const px = rr(-1, 1), pz = rr(-1, 1), n = low ? 8 : 16; for (let i = 0; i < n; i++) put('leaf', TPL.quad, rr(0.9, 1.4), rr(0.9, 1.4), 1, px + rr(-0.5, 0.5), -PIT + rr(0.35, 0.9), pz + rr(-0.5, 0.5), pk([0x3a5a22, 0x4d6e2c, 0x2f4c1c]), rr(-0.6, 0.6), rr(0, 6.283), rr(0, 6.283), UV.crown); } },
     // Platzbaum: Äste und eine Krone aus vielen Laubflächen auf dem Stamm, den das Kapitel schon gesetzt hat
-    t() { const sc = rr(0.9, 1.2), cy = 6.3 + sc * 0.3, n = low ? 46 : 92, cols = [0x4d6e2c, 0x405f25, 0x5a7c34, 0x37551f, 0x62803a];
-      for (let i = 0; i < 5; i++) { const a = i * 1.257 + rr(-0.3, 0.3), len = rr(1.9, 2.7) * sc, tilt = rr(0.45, 0.95); sub(0, 0, a, () => put('platanus', TPL.c6, 0.075 * sc, len, 0.075 * sc, 0, 4.1 + Math.cos(tilt) * len / 2, Math.sin(tilt) * len / 2, 0xffffff, tilt, 0, 0)); }
-      s('matte', 1.7 * sc, 1.35 * sc, 1.7 * sc, 0, cy, 0, 0x18240f);
-      for (let i = 0; i < n; i++) { const u = rr(-1, 1), a = rr(0, 6.283), q2 = Math.sqrt(1 - u * u), k = rr(0.6, 1), ox = q2 * Math.cos(a), oz = q2 * Math.sin(a), sz = rr(1.5, 2.3) * sc;
-        put('leaf', TPL.quad, sz, sz, 1, ox * 2.7 * sc * k, cy + u * 2.0 * sc * k, oz * 2.7 * sc * k, pk(cols), rr(-0.9, 0.9), rr(0, 6.283), rr(0, 6.283), UV.crown);
+    t() { const sc = rr(0.9, 1.2), cy = 6.3 + sc * 0.3, n = low ? 46 : 92, cols = [0x4d6e2c, 0x405f25, 0x5a7c34, 0x37551f, 0x62803a], scan = !!L.scanTree; // steht ein gescannter Baum da, entfallen Äste und Krone (die Zufallsfolge bleibt dieselbe)
+      for (let i = 0; i < 5; i++) { const a = i * 1.257 + rr(-0.3, 0.3), len = rr(1.9, 2.7) * sc, tilt = rr(0.45, 0.95); if (!scan) sub(0, 0, a, () => put('platanus', TPL.c6, 0.075 * sc, len, 0.075 * sc, 0, 4.1 + Math.cos(tilt) * len / 2, Math.sin(tilt) * len / 2, 0xffffff, tilt, 0, 0)); }
+      if (!scan) s('matte', 1.7 * sc, 1.35 * sc, 1.7 * sc, 0, cy, 0, 0x18240f);
+      for (let i = 0; i < n; i++) { const u = rr(-1, 1), a = rr(0, 6.283), q2 = Math.sqrt(1 - u * u), k = rr(0.6, 1), ox = q2 * Math.cos(a), oz = q2 * Math.sin(a), sz = rr(1.5, 2.3) * sc, c0 = pk(cols), r1 = rr(-0.9, 0.9), r2 = rr(0, 6.283), r3 = rr(0, 6.283); if (scan) continue;
+        put('leaf', TPL.quad, sz, sz, 1, ox * 2.7 * sc * k, cy + u * 2.0 * sc * k, oz * 2.7 * sc * k, c0, r1, r2, r3, UV.crown);
         const bt = BATCH.get(CH + '|leaf'), wn = wdir(ox, u * 0.8 + 0.45, oz); for (let j = bt.n.length - 18; j < bt.n.length; j += 3) { bt.n[j] = wn.x; bt.n[j + 1] = wn.y; bt.n[j + 2] = wn.z; } } // Laub wird wie eine runde Krone beleuchtet
       f('leaves', 2.6, 2.6, rr(-0.5, 0.5), rr(-0.5, 0.5), 0xffffff, rr(0, 6)); critters.push({ perch: world(rr(-1, 1), cy + 1.7, rr(-1, 1)) }); },
   };

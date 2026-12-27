@@ -28,7 +28,11 @@ Quelle: https://github.com/microsoft/Microsoft-Rocketbox
 Änderungen: von FBX nach glTF gewandelt, Texturen verkleinert und zu Untoten umgemalt (fahle Haut,
 Totenflecken, Adern, Wunden, Blut, trübe Augen, verschmutzte Kleidung), einzelne Teile weggelassen
 (Mundschutz, Haube). Die Spielfigur `hero.glb` ist nicht umgemalt, ihre Texturen sind nur verkleinert.
-Die Bewegung kommt aus dem Spiel, nicht aus den Rocketbox-Animationen.
+Gang, Lauf und Stand der Gegner stammen aus Bewegungsaufnahmen derselben Sammlung (Ordner `Assets/Animations`, ebenfalls
+MIT): `m_walk_bruised`, `m_walk_drunk`, `m_walk_slow_01`, `m_walk_neutral`, `m_run_injured`, `m_run_neutral`,
+`m_idle_drunk_01`, `m_idle_drunk_02`, `f_walk_injured`, `f_walk_bruised`, `f_walk_drunk`, `f_run_injured`, `f_idle_drunk_01`.
+`tools/mocap.mjs` rechnet sie auf das Gerüst des Spiels um, schließt sie zur Schleife und legt sie als `web/js/mocap.js` ab.
+Treffer, Angriffe, Stürze und das Kriechen berechnet weiterhin das Spiel.
 
 ## Waffen
 
@@ -286,6 +290,20 @@ als MP3 (32 kHz) gespeichert; im Spiel werden die Stücke überblendet und in Sc
 Vorgeschriebener Wortlaut je Stück: "<Titel>" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License,
 http://creativecommons.org/licenses/by/4.0/
 
+## Umgebungsaufnahmen (Dateien `mus/amb_*.mp3`)
+
+Von Freesound (https://freesound.org), alle CC0 – keine Namensnennung nötig, hier trotzdem genannt. Jede Lizenz wurde auf der
+Seite der Aufnahme geprüft (https://freesound.org/s/NUMMER/). Geladen wurde jeweils die Vorhörfassung (MP3); `tools/ambiente.py`
+schneidet einen Ausschnitt heraus, blendet ihn zur Schleife und gleicht den Pegel an.
+
+| Datei | Aufnahme | von | Kapitel |
+|---|---|---|---|
+| `amb_city.mp3` | Nr. 635920 „Crows and Birds - morning“ | HighPeakEmma | Schlossplatz bei Tag |
+| `amb_san.mp3` | Nr. 451924 „room tone large room church basement heavy deep ventilation or furnace hum“ | kyles | Sanatorium |
+| `amb_lab.mp3` | Nr. 349688 „070916 Machine room transformer hum 1“ | thaighaudio | Labor |
+| `amb_sewer.mp3` | Nr. 870748 „Drips, Giant Cave Drips, Slow“ | CHallSmith | Kanal |
+| `amb_forest.mp3` | Nr. 699141 „Night_Breeze_Crickets_Kuipto_Forrest_adelaide_Australia_ambience 01“ | roisin.gleeson | Wald |
+
 ## Gescannte Gegenstände und Pflanzen (Dateien `p_*.glb`)
 
 Von Poly Haven (https://polyhaven.com), alle CC0 – keine Namensnennung nötig. Die Modelle wurden stark vereinfacht und ihre
@@ -302,3 +320,4 @@ aufgenommen und als gekreuzte Flächen aufgestellt (`tools/baumbild.py`, `tools/
 | `p_stump`, `p_log`, `p_rock` | tree_stump_01, dead_tree_trunk, rock_07 |
 | `p_fern`, `p_shrub` | fern_02, shrub_03 |
 | `p_fir1`, `p_fir2`, `p_fir3` | fir_tree_01 (drei Bäume) |
+| `p_tree`, `p_tree2`, `p_tree3` | tree_small_02 (Laubbaum am Schlossplatz; Stamm und Äste vereinfacht, vom Laub bleibt ein Teil der Blätter unversehrt und vergrößert stehen) |

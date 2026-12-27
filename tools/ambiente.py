@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Umgebungsaufnahmen (Freesound, CC0) zu nahtlosen Schleifen aufbereiten -> web/assets/mus/amb_*.mp3
+
+Aufruf: python3 -I tools/ambiente.py <Ordner mit den geladenen Aufnahmen NUMMER.mp3>
+Je Aufnahme: Ausschnitt wählen, Ende in den Anfang überblenden, im Pegel angleichen. Vor und hinter der Schleife liegt
+ein kurzer Vor- und Nachlauf mit demselben Klang; das Spiel wiederholt nur das Stück dazwischen (siehe AMB in audio.js),
+so bleibt die Schleife auch dann ohne Lücke, wenn der MP3-Decoder am Anfang etwas Stille einfügt.
+"""
+import os, subprocess, sys
+import numpy as np
+SR, PRE, FADE = 44100, 0.5, 4.0
+# Name im Spiel: (Freesound-Nummer, Beginn in s, Länge der Schleife in s, Pegel in dB, Tiefensperre in Hz)
+CLIPS = {'amb_city': ('635920', 4, 44, -31, 90), 'amb_san': ('451924', 5, 36, -34, 35), 'amb_lab': ('349688', 5, 32, -35, 35),
+         'amb_sewer': ('870748', 6, 48, -33, 60), 'amb_forest': ('699141', 5, 44, -34, 90)}
+src, out = sys.argv[1], os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'web', 'assets', 'mus')
+for name, (num, start, length, level, hp) in CLIPS.items():
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', os.path.join(src, num + '.mp3'), '-af', f'highpass=f={hp}', '-f', 's16le', '-ac', '2', '-ar', str(SR), '-'], capture_output=True, check=True).stdout
+    a = np.frombuffer(raw, dtype=np.int16).astype(np.float32).reshape(-1, 2) / 32768
+    n, x, s0 = int(length * SR), int(FADE * SR), int(start * SR)
+    if len(a) < s0 + n + x: raise SystemExit(f'{name}: Aufnahme zu kurz ({len(a) / SR:.1f} s)')
+    body = a[s0:s0 + n].copy(); tail = a[s0 + n:s0 + n + x]; u = np.linspace(0, 1, x, dtype=np.float32)[:, None]
+    body[:x] = tail * np.cos(u * np.pi / 2) + body[:x] * np.sin(u * np.pi / 2)  # gleiche Leistung über die Blende
+    rms = float(np.sqrt(np.mean(body ** 2))); body *= 10 ** (level / 20) / max(rms, 1e-6); peak = float(np.abs(body).max())
+    if peak > 0.9: body *= 0.9 / peak
+    p = int(PRE * SR); full = np.concatenate([body[-p:], body, body[:p]])
+    dst = os.path.join(out, name + '.mp3')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 's16le', '-ac', '2', '-ar', str(SR), '-i', '-', '-c:a', 'libmp3lame', '-b:a', '96k', dst], input=(np.clip(full, -1, 1) * 32767).astype(np.int16).tobytes(), check=True)
+    print(f'{name:11s} Nr. {num}  Schleife {length} s  Pegel {20 * np.log10(max(np.sqrt(np.mean(body ** 2)), 1e-9)):.1f} dB  Spitze {20 * np.log10(max(np.abs(body).max(), 1e-9)):.1f} dB  {os.path.getsize(dst) // 1024} KB')

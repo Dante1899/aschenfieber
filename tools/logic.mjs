@@ -133,6 +133,15 @@ const musik = await page.evaluate(async () => { const g = window.__game, G = g.G
   await hold(300, true); out.boss = await until(() => { G.tension = 1; return A.music().playing.includes('mu_boss'); }); out.m1 = A.music();
   A.update = up; A.update(0.05, 100, false); G.tension = t0; await wait(300); console.error = ce; return out; });
 ok('Musik: ruhiges Stück läuft, Kampf- und Endkampfstück setzen bei Spannung ein', !!musik.calm && !!musik.fight && !!musik.boss && musik.errs.length === 0, JSON.stringify(musik));
+// Raumklang: hinter einer Wand klingt es verdeckt, bei freier Sicht nicht; die Umgebungsaufnahme des Kapitels läuft; die Raumgröße liegt zwischen 0 und 1
+const raum = await page.evaluate(async () => { const g = window.__game, G = g.G, A = g.Audio, L = G.level, pl = G.player, wait = (t) => new Promise(r => setTimeout(r, t)), out = { frei: -1, zu: -1, aus: -1 };
+  for (let i = 0; i < 100 && !(A.ambience().loaded && A.ambience().room >= 0); i++) await wait(100);
+  const cx = Math.floor(pl.pos.x / 3), cz = Math.floor(pl.pos.z / 3);
+  for (let r = 2; r < 14 && (out.frei < 0 || out.zu < 0); r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || L.isWall(cx + dx, cz + dz)) continue;
+    const p = { x: (cx + dx) * 3 + 1.5, y: 1.4, z: (cz + dz) * 3 + 1.5 }, see = L.los(p.x, p.z, pl.pos.x, pl.pos.z), oc = A.occlusion(p);
+    if (see && out.frei < 0) out.frei = oc; if (!see && out.zu < 0) { out.zu = oc; globalThis.__noOcclusion = true; out.aus = A.occlusion(p); globalThis.__noOcclusion = false; } }
+  return Object.assign(out, A.ambience(), { theme: L.theme.name || '' }); });
+ok('Raumklang: Wände verdecken Schall, freie Sicht nicht; Umgebungsaufnahme läuft', raum.frei === 0 && raum.zu > 0 && raum.aus === 0 && raum.room >= 0 && raum.room <= 1 && !!raum.on && raum.loaded, JSON.stringify(raum));
 // Sterben: verschiedene Abläufe (Zusammensacken, Knie, Pirouette, Taumeln, Salto, Umfallen); jeder endet am Boden, jeder Befallene gibt einen Laut von sich
 const tod = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, En = g.En, A = g.Audio, wait = (t) => new Promise(r => setTimeout(r, t)), kinds = {}, bad = [], list = []; let voice = 0; const v0 = A.voice.bind(A); A.voice = (p, k) => { if (k === 'die' || k === 'gurgle') voice++; return v0(p, k); };
   const errs = [], ce = console.error; console.error = (...a) => { errs.push(String(a[0]).slice(0, 120)); ce(...a); };

@@ -7,11 +7,29 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import { G, pick, clamp, rand } from './state.js';
 import { sever, holeMat, holeState, HOLES } from './anatomy.js';
+import { MOCAP, MOCAP_KEYS } from './mocap.js';
+
+// ---------- Aufgenommene Bewegungen ----------
+// Die Aufnahmen liegen als Drehungen der Gerüstgelenke vor (tools/mocap.mjs). Sie werden über die berechnete Haltung geblendet:
+// voll beim Gehen und Stehen, gar nicht bei Angriff, Treffer, Sturz und Tod – dort führt weiter das Gerüst.
+const CLIPS = {}, NK = MOCAP_KEYS.length, MQ = MOCAP_KEYS.map(() => new THREE.Quaternion()), MQI = MOCAP_KEYS.map(() => new THREE.Quaternion()), QA = new THREE.Quaternion(), QB = new THREE.Quaternion(), MH = new THREE.Vector3(), MHI = new THREE.Vector3();
+// Gewicht je Gelenk: 0 Rumpf und Beine, 1 rechter Arm, 2 linker Arm, 3 Kopf
+const MGROUP = MOCAP_KEYS.map(k => k === 'S0' || k === 'E0' ? 1 : k === 'S1' || k === 'E1' ? 2 : k === 'N' ? 3 : 0);
+export function mocapClip(id) {
+  let c = CLIPS[id]; if (c) return c; const m = MOCAP[id]; if (!m) return null;
+  const dec = (t) => { const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Int16Array(a.buffer); };
+  return (CLIPS[id] = { n: m.n, d: m.d, stride: m.stride, steps: m.steps, q: dec(m.q), hip: dec(m.hip) });
+}
+function mocapSample(c, ph, out, hip) {
+  const f = (((ph % 1) + 1) % 1) * c.n, i0 = Math.floor(f) % c.n, i1 = (i0 + 1) % c.n, u = f - Math.floor(f), q = c.q, h = c.hip, k = 1 / 32767;
+  for (let j = 0; j < NK; j++) { const a = (i0 * NK + j) * 4, b = (i1 * NK + j) * 4; QA.set(q[a] * k, q[a + 1] * k, q[a + 2] * k, q[a + 3] * k); QB.set(q[b] * k, q[b + 1] * k, q[b + 2] * k, q[b + 3] * k); out[j].copy(QA).slerp(QB, u).normalize(); }
+  hip.set(h[i0 * 3] + (h[i1 * 3] - h[i0 * 3]) * u, h[i0 * 3 + 1] + (h[i1 * 3 + 1] - h[i0 * 3 + 1]) * u, h[i0 * 3 + 2] + (h[i1 * 3 + 2] - h[i0 * 3 + 2]) * u).multiplyScalar(1e-4);
+}
 
 // Welche Figuren ein Gegnertyp tragen kann
 export const SKINS = { shambler: ['scrubs', 'doctor', 'nurse', 'patient'], runner: ['runner'], spitter: ['spitter'], brute: ['brute'] };
 const MODELS = new Map();
-const DOWN = new THREE.Vector3(0, -1, 0), V = new THREE.Vector3(), V2 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
+const DOWN = new THREE.Vector3(0, -1, 0), V = new THREE.Vector3(), V2 = new THREE.Vector3(), V3 = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 // Geführte Knochen: wovon sie ihre Drehung bekommen und (bei Gliedmaßen) welches Gelenk in der Ruhelage senkrecht darunter liegt
 const DRIVEN = {
   Pelvis: ['H'], Spine: ['H'], Spine1: ['HT'], Spine2: ['T'], Neck: ['TN'], Head: ['N'], L_Clavicle: ['T'], R_Clavicle: ['T'],
@@ -40,7 +58,7 @@ function prepare(name, gltf) {
     const key = o.name.replace('Bip01_', ''), d = DRIVEN[key]; T.drive[i] = d ? d[0] : null; if (!d) { T.ref[i] = null; return; }
     const q = wq(o); if (d[1]) q.premultiply(new THREE.Quaternion().setFromUnitVectors(wp(B(d[1])).sub(wp(o)).normalize(), DOWN)); T.ref[i] = q;
   });
-  const th = wp(B('L_Thigh')), ca = wp(B('L_Calf')), fo = wp(B('L_Foot')), pel = B('Pelvis'), mid = th.clone().add(wp(B('R_Thigh'))).multiplyScalar(0.5);
+  const th = wp(B('L_Thigh')), ca = wp(B('L_Calf')), fo = wp(B('L_Foot')), pel = B('Pelvis'), mid = th.clone().add(wp(B('R_Thigh'))).multiplyScalar(0.5); T.hipRest = mid.y;
   T.la = th.distanceTo(ca); T.lb = ca.distanceTo(fo); T.ak = fo.y; T.hipX = Math.abs(th.x);
   T.upper = wp(B('L_UpperArm')).distanceTo(wp(B('L_Forearm'))); T.fore = wp(B('L_Forearm')).distanceTo(wp(B('L_Hand')));
   T.pelOff = mid.sub(wp(pel)).applyQuaternion(wq(pel).invert()); T.pelParent = chain.indexOf(pel.parent); T.pelIndex = chain.indexOf(pel); T.ppPos = wp(pel.parent);
@@ -98,9 +116,18 @@ export function attachSkin(e, name) {
 export function updateSkin(e) {
   const sk = e.sk, T = sk.T, d = sk.d, n = sk.nodes, wq = sk.wq;
   d.H.copy(e.hips.quaternion); d.T.multiplyQuaternions(d.H, e.torso.quaternion); d.N.multiplyQuaternions(d.T, e.neck.quaternion);
-  d.HT.copy(d.H).slerp(d.T, 0.5); d.TN.copy(d.T).slerp(d.N, 0.5);
   for (const a of e.arms) { if (a.extra) continue; const i = a.s > 0 ? 1 : 0; d['S' + i].multiplyQuaternions(d.T, a.shd.quaternion); d['E' + i].multiplyQuaternions(d['S' + i], a.el.quaternion); }
   for (const l of e.legs) { const i = l.s > 0 ? 1 : 0; d['L' + i].multiplyQuaternions(d.H, l.lg.quaternion); d['K' + i].multiplyQuaternions(d['L' + i], l.kn.quaternion); d['F' + i].multiplyQuaternions(d['K' + i], l.foot.quaternion); }
+  // Aufgenommene Bewegung darüberblenden (Gehen und Stehen)
+  const mo = e.mo, hipP = V3.copy(e.hips.position);
+  if (mo && (e.dead || e.crawl)) { mo.w *= 0.8; mo.wa[0] *= 0.8; mo.wa[1] *= 0.8; } // im Sturz und beim Kriechen übernimmt das Gerüst, ohne Sprung
+  if (mo && mo.w > 0.004 && !globalThis.__noMocap) {
+    const c = mocapClip(mo.c), ci = mo.a < 0.995 ? mocapClip(mo.i) : null; mocapSample(c, mo.ph, MQ, MH);
+    if (ci) { mocapSample(ci, mo.ip, MQI, MHI); for (let j = 0; j < NK; j++) MQ[j].copy(MQI[j].slerp(MQ[j], mo.a)); MH.copy(MHI.lerp(MH, mo.a)); }
+    for (let j = 0; j < NK; j++) { const g = MGROUP[j], w = g === 0 ? mo.w : g === 3 ? mo.w * 0.45 : mo.wa[g - 1]; if (w > 0.004) d[MOCAP_KEYS[j]].slerp(MQ[j], w); }
+    MH.y *= T.hipRest; MH.y = Math.min(MH.y, e.hips.position.y + 0.06); hipP.lerp(MH, mo.w);
+  }
+  d.HT.copy(d.H).slerp(d.T, 0.5); d.TN.copy(d.T).slerp(d.N, 0.5);
   for (let i = 0; i < n.length; i++) {
     const p = T.parent[i], k = T.drive[i];
     if (!k) { if (p < 0) wq[i].copy(n[i].quaternion); else wq[i].multiplyQuaternions(wq[p], n[i].quaternion); continue; }
@@ -109,7 +136,7 @@ export function updateSkin(e) {
   }
   // Becken so setzen, dass die Hüftgelenke dort liegen, wo das Gerüst sie hat
   const pi = T.pelIndex, pp = T.pelParent;
-  V.copy(T.pelOff).applyQuaternion(wq[pi]); V2.copy(e.hips.position).sub(V).sub(sk.pelPos); n[pi].position.copy(V2.applyQuaternion(Q.copy(wq[pp]).invert()));
+  V.copy(T.pelOff).applyQuaternion(wq[pi]); V2.copy(hipP).sub(V).sub(sk.pelPos); n[pi].position.copy(V2.applyQuaternion(Q.copy(wq[pp]).invert()));
   if (sk.jaw) { const open = e.dead ? 0.3 : 0.1 + 0.12 * Math.sin(G.time * 1.7 + e.ph) + (e.atk > 0 ? 0.3 : 0) + (e.doom > 0 ? 0.25 : 0); sk.jaw.quaternion.copy(sk.jaw0).multiply(Q.setFromAxisAngle(JAW, Math.max(0, open))); }
 }
 const JAW = new THREE.Vector3(0, 0, 1);

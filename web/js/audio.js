@@ -2,7 +2,7 @@
 // Atmosphäre und eine Begleitmusik, die mit der Spannung dichter wird. Ohne Aufnahmen läuft alles berechnet.
 import { G, clamp, rand, pick } from './state.js';
 
-let ctx = null, master, dry, wet, conv, musicBus, shotBus, bellBus, noiseBuf, menuTimer = 0, ear = null, earOut = null, earDry = null, earWet = null;
+let ctx = null, master, dry, wet, conv, conv2 = null, convBig = null, convSmall = null, roomT = 0, musicBus, shotBus, bellBus, noiseBuf, menuTimer = 0, ear = null, earOut = null, earDry = null, earWet = null;
 let ambNodes = [], ambTheme = null, ambTimer = 3, nextBeat = 0, step = 0, heartT = 0, padGain = null, mus = null, musE = null, musP = null, rec = null, recTimer = 0, bossNow = false;
 const now = () => ctx.currentTime;
 
@@ -41,7 +41,20 @@ function bus(wetAmt = 0.4, vol = 1) {
 function at(pos, vol = 1, wetAmt = 0.5, ref = 2.2, roll = 1.5) {
   const p = ctx.createPanner(); p.panningModel = G.q && G.q.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 80;
   p.positionX.value = pos.x; p.positionY.value = pos.y === undefined ? 1.4 : pos.y; p.positionZ.value = pos.z;
-  p.connect(bus(wetAmt, vol * 2.2)); return p;
+  // Schallverdeckung: Liegt eine Wand zwischen Quelle und Ohr, kommt der Klang dumpf und leiser an, dafür mit mehr Hall
+  // (er erreicht das Ohr über Umwege). Ist nur die direkte Linie versperrt, aber knapp daneben frei, wirkt es halb so stark.
+  const oc = occlusion(pos);
+  if (oc > 0) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = oc > 0.75 ? 750 : 2000; f.Q.value = 0.3; p.connect(f); f.connect(bus(wetAmt * (1 + 0.6 * oc), vol * 2.2 * (1 - 0.42 * oc))); }
+  else p.connect(bus(wetAmt, vol * 2.2));
+  return p;
+}
+const EAR = { x: 0, z: 0, set: false };
+function occlusion(pos) {
+  const L = G.level; if (!L || !EAR.set || !L.los || globalThis.__noOcclusion) return 0;
+  const dx = pos.x - EAR.x, dz = pos.z - EAR.z, d = Math.hypot(dx, dz); if (d < 2.5) return 0;
+  if (L.los(pos.x, pos.z, EAR.x, EAR.z)) return 0;
+  const nx = -dz / d * 0.9, nz = dx / d * 0.9; // seitlich versetzte Linien: um die Ecke herum ist es nur halb verdeckt
+  return L.los(pos.x, pos.z, EAR.x + nx, EAR.z + nz) || L.los(pos.x, pos.z, EAR.x - nx, EAR.z - nz) ? 0.5 : 1;
 }
 
 // Schüsse aus Schichten: Knall, Mündungsknall, Eigenklang der Waffe, Druckwelle, Verschluss, Raum.
@@ -99,6 +112,9 @@ function loadPack(done) {
 const TRK = {}, trkWait = {};
 const MUSIC = { menu: 'mu_menu', city: 'mu_city', cityday: 'mu_city', sanatorium: 'mu_inside', lab: 'mu_inside', sewer: 'mu_wild', forest: 'mu_wild' };
 const CALM_G = 1.6, FIGHT_G = 1.5;
+// Aufgenommene Umgebung je Kapitel (tools/ambiente.py): [Datei, Lautstärke]. Die Datei hat 0,5 s Vor- und Nachlauf; wiederholt wird nur das Stück dazwischen.
+const AMB = { cityday: ['amb_city', 0.95], sanatorium: ['amb_san', 1.0], lab: ['amb_lab', 0.9], sewer: ['amb_sewer', 0.8], forest: ['amb_forest', 0.55] };
+const AMB_PRE = 0.5;
 function loadTrack(name) {
   if (trkWait[name]) return trkWait[name];
   const emb = globalThis.__ASSETS && globalThis.__ASSETS['mus/' + name];
@@ -242,7 +258,9 @@ export const Audio = {
     ear = ctx.createBiquadFilter(); ear.type = 'lowpass'; ear.frequency.value = 2000; ear.Q.value = 0.5; earOut = comp; earDry = ctx.createGain(); earWet = ctx.createGain(); earWet.gain.value = 0;
     master.connect(earDry); earDry.connect(comp); master.connect(ear); ear.connect(earWet); earWet.connect(comp); const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2.5; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08; comp.connect(lim); lim.connect(ctx.destination);
     dry = ctx.createGain(); dry.connect(master);
-    conv = ctx.createConvolver(); conv.buffer = impulse(2.2, 0.35); wet = ctx.createGain(); wet.gain.value = 0.9; wet.connect(conv); conv.connect(master);
+    conv = ctx.createConvolver(); conv.buffer = impulse(2.2, 0.35); wet = ctx.createGain(); wet.gain.value = 0.9; conv.connect(master);
+    // Raumklang nach Umgebung: großer Hall des Kapitels und ein kurzer, heller Hall enger Räume; update() mischt je nach freier Weite um das Ohr
+    convBig = ctx.createGain(); convSmall = ctx.createGain(); convSmall.gain.value = 0; conv2 = ctx.createConvolver(); conv2.buffer = impulse(0.5, 0.75); wet.connect(convBig); convBig.connect(conv); wet.connect(convSmall); convSmall.connect(conv2); conv2.connect(master);
     musicBus = ctx.createGain(); musicBus.gain.value = 0.46; musicBus.connect(master);
     const ws = ctx.createWaveShaper(); ws.curve = curve(2.6); shotBus = ctx.createGain(); shotBus.connect(ws); ws.connect(bus(0.55, 0.8));
     bellBus = bus(1.1, 1);
@@ -265,6 +283,9 @@ export const Audio = {
     G.tension = hot ? 1 : 0; bossNow = mode === 'boss'; if (bossNow) loadTrack('mu_boss'); this.startAmbient('demo');
     demoTimer = setInterval(() => { G.tension = hot ? 1 : 0; this.update(0.05, 100, mode === 'boss'); }, 50);
   },
+  // für Prüfungen: wie stark eine Quelle an diesem Ort verdeckt wäre (0, 0.5 oder 1); welche Umgebungsaufnahme läuft und wie offen der Raum ist
+  occlusion(pos) { return occlusion(pos); },
+  ambience() { return { on: this.ambOn || null, room: this.room === undefined ? -1 : this.room, loaded: !!(this.ambOn && TRK[this.ambOn]) }; },
   music() { return { tracks: Object.keys(TRK), calm: rec ? rec.calm.name : null, fight: rec && rec.fight ? rec.fight.name : null, playing: rec ? [rec.calm, rec.fight].filter((L) => L && L.next).map((L) => L.name) : [] }; },
   // Testton für die Einstellungen: zwei klare Töne; in der Pause wird der Ton danach wieder angehalten
   test() {
@@ -276,7 +297,7 @@ export const Audio = {
   setReverb(seconds, tone = 0.35) { if (conv) conv.buffer = impulse(seconds, tone); },
 
   listener(pos, fx, fy, fz) {
-    earPos.x = pos.x; earPos.y = pos.y; earPos.z = pos.z; earPos.fx = fx; earPos.fz = fz;
+    earPos.x = pos.x; earPos.y = pos.y; earPos.z = pos.z; earPos.fx = fx; earPos.fz = fz; EAR.x = pos.x; EAR.z = pos.z; EAR.set = true;
     if (!this.ready) return; const l = ctx.listener;
     if (l.positionX) { l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z; l.forwardX.value = fx; l.forwardY.value = fy; l.forwardZ.value = fz; l.upX.value = 0; l.upY.value = 1; l.upZ.value = 0; }
     else { l.setPosition(pos.x, pos.y, pos.z); l.setOrientation(fx, fy, fz, 0, 1, 0); }
@@ -526,7 +547,12 @@ export const Audio = {
     for (const f of [73.4 * key, 77.8 * key, 110 * key, 155.6 * key]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 500; const g = ctx.createGain(); g.gain.value = 0.05; const l = ctx.createOscillator(); l.frequency.value = rand(0.1, 0.4); const lg = ctx.createGain(); lg.gain.value = 0.03; l.connect(lg); lg.connect(g.gain); o.connect(fl); fl.connect(g); g.connect(padGain); o.start(t); l.start(t); ambNodes.push(o, l, g); }
     ambNodes.push(padGain); nextBeat = t + 0.2; step = 0;
     const calm = theme === 'demo' ? this.demoCalm : MUSIC[theme];
-    { const keep = theme === 'menu' ? [calm] : [calm, 'mu_fight', 'mu_boss']; for (const n of Object.keys(TRK)) if (!keep.includes(n)) { delete TRK[n]; delete trkWait[n]; } } // nicht mehr gebrauchte Stücke freigeben: jedes belegt entschlüsselt rund 40 MB
+    // Aufgenommene Umgebung: Vögel und Krähen über dem Platz, Lüftung in der Klinik, Maschinenbrummen im Labor, Tropfen im Kanal, Nachtwald
+    const amb = AMB[theme];
+    if (amb) loadTrack(amb[0]).then((b) => { if (!b || ambTheme !== theme || !ctx) return; const s = ctx.createBufferSource(), g = ctx.createGain(), t1 = now(); s.buffer = b; s.loop = true; s.loopStart = AMB_PRE; s.loopEnd = b.duration - AMB_PRE;
+      g.gain.value = 0; g.gain.linearRampToValueAtTime(amb[1], t1 + 4); s.connect(g); g.connect(master); const w2 = ctx.createGain(); w2.gain.value = 0.25; g.connect(w2); w2.connect(wet); s.start(t1, AMB_PRE + Math.random() * 10); ambNodes.push(s, g, w2); this.ambOn = amb[0]; });
+    else this.ambOn = null;
+    { const keep = theme === 'menu' ? [calm] : [calm, 'mu_fight', 'mu_boss']; if (amb) keep.push(amb[0]); for (const n of Object.keys(TRK)) if (!keep.includes(n)) { delete TRK[n]; delete trkWait[n]; } } // nicht mehr gebrauchte Stücke freigeben: jedes belegt entschlüsselt rund 40 MB
     if (calm) { rec = { calm: layer(calm), fight: theme === 'menu' ? null : layer('mu_fight'), on: 0, v: 0, late: !TRK[calm] }; loadTrack(calm); if (rec.fight) loadTrack('mu_fight'); if (G.bossFight || theme === 'lab') loadTrack('mu_boss');
       recTimer = setInterval(recTick, 100); recTick(); }
   },
@@ -539,6 +565,10 @@ export const Audio = {
   },
   update(dt, hp, boss) {
     if (!this.ready || !ambTheme || ctx.state !== 'running') return; const t = now(), ten = G.tension; bossNow = !!boss;
+    // Raumklang: freie Weite um das Ohr messen (acht Richtungen auf der Karte) und zwischen kurzem und großem Hall mischen
+    roomT -= dt; if (roomT <= 0 && convBig && G.level) { roomT = 0.35; const L = G.level, S = 3; let sum = 0;
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, dx = Math.cos(a), dz = Math.sin(a); let d = 0; while (d < 21 && !L.isWall(Math.floor((EAR.x + dx * (d + 1.5)) / S), Math.floor((EAR.z + dz * (d + 1.5)) / S))) d += 1.5; sum += d; }
+      const wide = Math.min(1, Math.max(0, (sum / 8 - 2.2) / 8)); this.room = wide; convBig.gain.setTargetAtTime(0.35 + 0.65 * wide, t, 0.4); convSmall.gain.setTargetAtTime((1 - wide) * (this.open ? 0.5 : 0.9), t, 0.4); }
     const recCalm = !!(rec && TRK[rec.calm.name]), recFight = !!(rec && rec.fight && TRK[rec.fight.name]); // aufgenommene Stücke ersetzen die berechnete Begleitung
     if (padGain) padGain.gain.setTargetAtTime(ten * (recFight ? 0.2 : mus ? 0.6 : 0.9), t, 0.6);
     // Musik im Achteltakt: 32 Achtel je Akkord. Ruhig spielen Fläche, Bass und Klavier; mit der Spannung kommen Puls, Ostinato und Trommeln dazu

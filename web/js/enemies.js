@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { G, CELL, rand, pick, clamp, lerp, damp, angDiff, smooth } from './state.js';
 import { mat } from './textures.js';
 import { buildBody, lib, sever, addWound, addHole as holeIn, pustMat, acidMat } from './anatomy.js';
-import { attachSkin, updateSkin, skinHead, skinCut, skinWound, skinScars } from './skinned.js';
+import { attachSkin, updateSkin, skinHead, skinCut, skinWound, skinScars, mocapClip } from './skinned.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
 
@@ -21,6 +21,8 @@ const V3 = new THREE.Vector3(), UP = { x: 0, y: 1, z: 0 };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Zax = new THREE.Vector3(0, 0, 1), dropped = [];
 // ---------- Bewegung ----------
 // Gang je Typ: Schrittlänge, Anteil der Standphase, Fußhub, Grundbeugung, Kniestreckung am Aufsatz, Hüftschwung, Rumpfneigung zum Standbein, Beckendrehung
+// Aufgenommene Gangarten je Gegnertyp (Kürzel siehe tools/mocap.mjs): verletzt, torkelnd, schleppend; die Hetzer rennen verletzt
+const MOWALK = { shambler: ['wb_m', 'wd_m', 'ws_m', 'wi_f', 'wd_f'], spitter: ['wd_m', 'wd_f', 'wb_m'], runner: ['ri_m', 'ri_f'], brute: ['wb_m', 'ws_m'] };
 const GAIT = {
   shambler: [0.5, 0.64, 0.05, 0.02, 1, 0.035, 3.0, 0.1], spitter: [0.46, 0.64, 0.04, 0.03, 1, 0.03, 2.5, 0.08], runner: [1.0, 0.42, 0.18, 0.07, 0.5, 0.015, 2, 0.16],
   brute: [0.7, 0.62, 0.08, 0.04, 1, 0.05, 2.2, 0.1], boss: [0.78, 0.62, 0.1, 0.04, 1, 0.05, 2, 0.1],
@@ -40,7 +42,9 @@ class Enemy {
     this.LA = LA; this.LB = LB; this.LM = LMAX; this.AK = ANK; // Beinmaße des Gerüsts; eine Figur aus Datei bringt ihre eigenen mit
     this.pos = this.root.position; this.pos.set(x, 0, z); this.yaw = rand(6.28); this.root.rotation.order = 'YXZ'; this.root.rotation.y = this.yaw;
     // Zustand der Bewegung: Schrittphase aus dem Weg, Federn für Treffer (Rumpf vor/zurück, seitlich, verdreht, Kopf, Einknicken)
-    this.gait = GAIT[type]; this.amt = 0; this.stepA = 0; this.px = x; this.pz = z; this.pyaw = this.yaw; this.hipY = 0.92; if (G.q.models !== false) attachSkin(this, skin); this.leanS = T.lean; this.neckS = 0; this.ft = new Float32Array(6); this.bz = this.body.scale.z; this.atkS = 1; this.settle = 0;
+    this.gait = GAIT[type]; this.amt = 0; this.stepA = 0; this.px = x; this.pz = z; this.pyaw = this.yaw; this.hipY = 0.92; if (G.q.models !== false) attachSkin(this, skin);
+    // Aufgenommene Bewegung: je Figur ein eigener Gang und eine eigene Art zu stehen
+    this.mo = this.sk && MOWALK[type] ? { c: pick(this.sk.name === 'nurse' && type === 'shambler' ? ['wi_f', 'wb_f', 'wd_f'] : MOWALK[type]), i: pick(['id_1', 'id_2', 'id_3']), ph: Math.random(), ip: Math.random(), pp: 0, sd: 1, w: 0, a: 0, wa: [0, 0] } : null; this.leanS = T.lean; this.neckS = 0; this.ft = new Float32Array(6); this.bz = this.body.scale.z; this.atkS = 1; this.settle = 0;
     this.fl = { p: 0, pv: 0, r: 0, rv: 0, t: 0, tv: 0, h: 0, hv: 0, k: 0, kv: 0 };
     this.reach = T.reach + (this.weapon ? (this.weapon.kind === 'axe' ? 0.35 : 0.12) : 0); this.wdmg = this.weapon ? (this.weapon.kind === 'axe' ? 1.7 : 1.35) : 1; // Axt und Messer: mehr Reichweite, mehr Schaden
     this.maxHp = this.hp = T.hp * D.hp; this.armHp = clamp(T.hp * 0.42, 28, 70); this.legHp = clamp(T.hp * 0.6, 40, 95); this.bleed = []; this.crawl = false; this.crawlT = 0; this.speed = T.speed * D.speed * rand(0.9, 1.1); this.r = T.r;
@@ -153,7 +157,15 @@ class Enemy {
     this.walk += clamp(fwd, -0.3, 0.3) / (S * this.bz / stance) * TAU + Math.min(turn, 0.3) * 1.3;
     const w = this.walk, p0 = (((w / TAU) % 1) + 1) % 1;
     // Ein Fuß setzt auf: Staub, bei Koloss und Endgegner deutlich mehr, im Sturmlauf am meisten
-    { const si = Math.floor(w / Math.PI); if (si !== this.si) { const sd = (si & 1) ? 1 : -1; if (this.si !== undefined && this.stepA > 0.3 && this.root.visible) { const big = ty === 'brute' || ty === 'boss', sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); if (G.player && Math.hypot(G.player.pos.x - this.pos.x, G.player.pos.z - this.pos.z) < 13) Audio.estep(this.pos, big, G.level.theme.step); FX.dust(this.pos.x + cy * 0.14 * sd, this.pos.z - sy * 0.14 * sd, (big ? 1.1 : ty === 'runner' ? 0.7 : 0.3) * (charge ? 1.6 : 1) * this.stepA, -sy * A * 0.3, -cy * A * 0.3); } this.si = si; } }
+    // Aufgenommene Bewegung: Schrittphase aus dem Weg (die Füße rutschen nicht), Gewicht je nach Lage; Aufsetzen nach der Aufnahme
+    const mo = this.mo, busy = this.atk > 0 || this.state === 'windup' || this.state === 'spit' || this.state === 'stun' || charge || this.doom > 0; let stepNow = 0;
+    if (mo) { const c = mocapClip(mo.c), hit = clamp(1 - (Math.abs(F.p) + Math.abs(F.r) + Math.abs(F.t) + Math.abs(F.k)) * 2.4, 0.2, 1);
+      mo.ph += clamp(fwd, -0.3, 0.3) / (c.stride * T.scale); mo.ip += dt / mocapClip(mo.i).d; mo.a = damp(mo.a, smooth(0.04, 0.45, this.amt), 8, dt);
+      mo.w = damp(mo.w, (this.state === 'stun' || charge || this.doom > 0 ? 0 : this.atk > 0 ? 0.55 : 1) * hit, 9, dt);
+      for (let i = 0; i < 2; i++) { const rc = ty === 'shambler' || ty === 'spitter' ? ps.reach[i] * (this.active ? 1 : 0) : 0; mo.wa[i] = damp(mo.wa[i], busy ? 0 : mo.w * (1 - 0.8 * rc), 10, dt); }
+      if (mo.w > 0.5) { const p1 = ((mo.ph % 1) + 1) % 1, pp = mo.pp; for (const sp of c.steps) if (pp <= p1 ? (sp > pp && sp <= p1) : (sp > pp || sp <= p1)) { mo.sd = -mo.sd; stepNow = mo.sd; } mo.pp = p1; this.si = Math.floor(w / Math.PI); } }
+    if (!stepNow && !(mo && mo.w > 0.5)) { const si = Math.floor(w / Math.PI); if (si !== this.si) { if (this.si !== undefined) stepNow = (si & 1) ? 1 : -1; this.si = si; } }
+    { if (stepNow) { const sd = stepNow; if (this.stepA > 0.3 && this.root.visible) { const big = ty === 'brute' || ty === 'boss', sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); if (G.player && Math.hypot(G.player.pos.x - this.pos.x, G.player.pos.z - this.pos.z) < 13) Audio.estep(this.pos, big, G.level.theme.step); FX.dust(this.pos.x + cy * 0.14 * sd, this.pos.z - sy * 0.14 * sd, (big ? 1.1 : ty === 'runner' ? 0.7 : 0.3) * (charge ? 1.6 : 1) * this.stepA, -sy * A * 0.3, -cy * A * 0.3); } } }
     const a = this.atk, k = a > 0 ? Math.sin(Math.min(a, 1) * Math.PI) : 0, wu = a > 0 ? smooth(0, 0.35, a) * (1 - smooth(0.4, 0.6, a)) : 0, st = a > 0 ? smooth(0.4, 0.6, a) * (1 - smooth(0.75, 1, a)) : 0; // Ausholen, Zuschlagen
     const wind = this.state === 'windup' || this.state === 'spit' ? 1 : 0, stun = this.state === 'stun' ? 1 : 0, ft = this.ft, dm = this.doom > 0 ? 0.35 + 0.65 * (1 - this.doom / this.doom0) : 0, live = this.active && !dm;
     // Füße setzen: Standphase schiebt den Fuß gerade nach hinten, Schwungphase hebt ihn nach vorn. Die Hüfte hängt am Standbein.

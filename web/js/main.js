@@ -27,10 +27,10 @@ import { I, initInput, pollInput, consume, requestLock, releaseLock, resetInput,
 // ohne Grenze rechnet dieselbe Stufe am externen Bildschirm das Zweieinhalbfache und ruckelt.
 const QUALITY = {
   low:    { name: 'low', pr: 1, shadows: false, shadowSize: 512, bloom: false, tex: 256, texBig: false, particles: 0.5, decals: 50, lights: 3, corpses: 5, aniso: 2, hrtf: false, ao: false, px: 2.6e6 },
-  medium: { name: 'medium', pr: 1.5, shadows: true, shadowSize: 1024, bloom: true, tex: 512, texBig: false, particles: 0.8, decals: 90, lights: 4, corpses: 8, aniso: 4, hrtf: false, ao: false, px: 4.2e6 },
-  high:   { name: 'high', pr: 2, shadows: true, shadowSize: 2048, bloom: true, tex: 512, texBig: true, particles: 1, decals: 140, lights: 6, corpses: 12, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.5, px: 6.2e6 },
+  medium: { name: 'medium', pr: 1.5, shadows: true, shadowSize: 1024, bloom: true, tex: 512, texBig: false, particles: 0.8, decals: 90, lights: 4, corpses: 8, aniso: 4, hrtf: false, ao: false, px: 4.2e6, tree: 'p_tree2' },
+  high:   { name: 'high', pr: 2, shadows: true, shadowSize: 2048, bloom: true, tex: 512, texBig: true, particles: 1, decals: 140, lights: 6, corpses: 12, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.5, px: 6.2e6, tree: 'p_tree' },
   // Ultra: volle Bildschirmauflösung bis 3-fach, auf gewöhnlichen Bildschirmen 1,5-fach überabgetastet, immer mit Kantenglättung, Verschattung in voller Auflösung, schärfere Lampenschatten
-  ultra:  { name: 'ultra', pr: 3, ss: 1.5, msaa: true, dynMin: 0.6, px: 12.5e6, shadowEvery: true, aoScale: 1, shadows: true, shadowSize: 4096, bloom: true, tex: 512, texBig: true, particles: 1.2, decals: 200, lights: 8, corpses: 16, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.7 },
+  ultra:  { name: 'ultra', pr: 3, ss: 1.5, msaa: true, dynMin: 0.6, px: 12.5e6, shadowEvery: true, aoScale: 1, shadows: true, shadowSize: 4096, bloom: true, tex: 512, texBig: true, particles: 1.2, decals: 200, lights: 8, corpses: 16, aniso: 16, hrtf: true, ao: true, hires: true, parallax: true, refl: 0.7, tree: 'p_tree' },
 };
 
 // Abschließender Bildeffekt: Farbsäume, Tonemapping, Vignette, Filmkorn, Treffer- und Säureschleier
@@ -73,8 +73,8 @@ const FinalShader = {
         float ml = length(uMotion); if (ml > 0.002) { vec3 acc = col; for (int i = 1; i <= 4; i++) { float f = float(i) * 0.25; acc += texture2D(tDiffuse, uv + uMotion * f).rgb + texture2D(tDiffuse, uv - uMotion * f).rgb; } col = mix(col, acc / 9.0, smoothstep(0.002, 0.009, ml)); }
         // Waagerechte Lichtstreifen an sehr hellen Stellen (Mündungsfeuer, Flammen, Lampen), wie bei einem anamorphen Objektiv
         if (uStreak > 0.001) { vec3 st = vec3(0.0); float w = 0.0; for (int i = 1; i <= 7; i++) { float o = float(i) * float(i) * 0.0034, k = 1.0 - float(i) / 8.0; st += (max(texture2D(tDiffuse, uv + vec2(o, 0.0)).rgb - uThr, 0.0) + max(texture2D(tDiffuse, uv - vec2(o, 0.0)).rgb - uThr, 0.0)) * k; w += 2.0 * k; } col += min(st / w, vec3(4.0)) * uStreak * vec3(0.7, 0.9, 1.3); }
-        // Lichtstrahlen: helle Stellen nahe der Sonne (oder des Mondes) strahlen zum Betrachter hin aus
-        if (uSun.z > 0.001) { vec2 stp = (uSun.xy - uv) / 16.0 * 0.92, p = uv; vec3 acc = vec3(0.0); float dec = 1.0; for (int i = 0; i < 16; i++) { p += stp; vec3 s = texture2D(tDiffuse, p).rgb; float l = dot(s, vec3(0.3, 0.59, 0.11)); acc += min(s, vec3(6.0)) * smoothstep(uSunT, uSunT * 1.8, l) * smoothstep(0.34, 0.0, length((p - uSun.xy) * asp)) * dec; dec *= 0.95; } col += acc / 16.0 * uSun.z * uSunCol; }
+        // Lichtstrahlen: helle Stellen nahe der Sonne strahlen zum Betrachter hin aus; Baumkronen und Dachkanten werfen Schattenstreifen hinein. Die Abtastung ist je Bildpunkt versetzt, damit keine Stufen entstehen
+        if (uSun.z > 0.001) { float jit = fract(sin(dot(vUv * uRes, vec2(12.9898, 78.233))) * 43758.5453); vec2 stp = (uSun.xy - uv) / 24.0 * 0.94, p = uv + stp * (jit - 0.5); vec3 acc = vec3(0.0); float dec = 1.0; for (int i = 0; i < 24; i++) { p += stp; vec3 s = texture2D(tDiffuse, p).rgb; float l = dot(s, vec3(0.3, 0.59, 0.11)); acc += min(s, vec3(6.0)) * smoothstep(uSunT, uSunT * 1.8, l) * smoothstep(0.46, 0.0, length((p - uSun.xy) * asp)) * dec; dec *= 0.965; } col += acc / 24.0 * uSun.z * uSunCol; }
         // Linsenreflexe gegenüber der Lichtquelle, nur wenn sie selbst im Bild zu sehen ist
         if (uFlare > 0.001) { vec2 g = 0.5 - uSun.xy; float f = 0.0, sv = smoothstep(uSunT * 1.6, uSunT * 3.2, dot(texture2D(tDiffuse, clamp(uSun.xy, 0.0, 1.0)).rgb, vec3(0.3, 0.59, 0.11))); f += smoothstep(0.09, 0.0, length((uv - (0.5 + g * 0.45)) * asp)) * 0.5; f += smoothstep(0.045, 0.0, length((uv - (0.5 + g * 0.8)) * asp)) * 0.8; f += smoothstep(0.16, 0.06, length((uv - (0.5 + g * 1.5)) * asp)) * 0.22; f += smoothstep(0.03, 0.0, length((uv - (0.5 - g * 0.35)) * asp)) * 0.7; col += uSunCol * f * uFlare * sv * 0.16; }
       }
@@ -262,7 +262,7 @@ function cineFx(U, L, dt) {
     const T = L.theme, day = !!T.day, dusk = !!T.dusk; CV.copy(camera.position).addScaledVector(L.sunDir, 100).project(camera); // innerhalb der Sichtweite der Kamera, sonst gilt der Punkt als verdeckt
     if (CV.z < 1) { const sx = CV.x * 0.5 + 0.5, sy = CV.y * 0.5 + 0.5, edge = Math.max(Math.abs(CV.x), Math.abs(CV.y)), fade = 1 - clamp((edge - 0.85) / 0.5, 0, 1); S.x = sx; S.y = sy;
       sunT -= dt; if (sunT <= 0) { sunT = 0.12; sunVis = L.raycast(camera.position, L.sunDir, 300) ? 0 : 1; }
-      rays = fade * (day ? 0.24 : dusk ? 0.85 : 0); flare = fade * sunVis * (day ? 0.9 : dusk ? 1 : 0); // nachts steht der Mond als Bild am Himmel, nicht in Richtung des Lichts
+      rays = fade * (day ? 0.34 : dusk ? 0.95 : 0); flare = fade * sunVis * (day ? 0.9 : dusk ? 1 : 0); // nachts steht der Mond als Bild am Himmel, nicht in Richtung des Lichts
       U.uSunT.value = day ? 1.15 : dusk ? 0.42 : 0.3; U.uSunCol.value.setRGB(...(day ? [1, 0.93, 0.8] : dusk ? [1, 0.62, 0.34] : [0.6, 0.7, 1])); }
   }
   S.z = damp(S.z, rays, 6, dt); U.uFlare.value = damp(U.uFlare.value, flare, 5, dt);
