@@ -2,8 +2,32 @@
 
 Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS und iPadOS.
 
-**Spielen:** [Windows-Fassung herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip) ·
-[Anleitung zum Herunterladen und Installieren](INSTALLATION.md) (Windows, Mac, iPhone, iPad)
+## Windows: herunterladen und starten
+
+**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 195 MB, Windows 10 und 11, 64 Bit)
+
+1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
+2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.
+   Nicht direkt aus der ZIP-Datei starten, sonst findet das Spiel seine Dateien nicht.
+3. **Starten:** im entpackten Ordner `Aschenfieber-win32-x64` die Datei `Aschenfieber.exe` doppelklicken.
+4. **Warnung beim ersten Start:** Windows meldet „Der Computer wurde durch Windows geschützt“, weil das Programm nicht signiert ist.
+   Auf *Weitere Informationen* klicken, dann auf *Trotzdem ausführen*.
+
+Eine Installation, Administratorrechte oder Internet beim Spielen sind nicht nötig.
+
+| | |
+|---|---|
+| Vollbild an/aus | F11 oder Alt + Eingabe |
+| Beenden | im Hauptmenü *Spiel beenden* |
+| Spielstand | `%APPDATA%\Aschenfieber` – bleibt bei einer neuen Fassung erhalten |
+| Entfernen | den Programmordner löschen |
+
+Das Spiel zeigt drastische Gewalt und ist **nur für Erwachsene (ab 18)**.
+Das Paket wurde unter Linux gebaut und automatisiert geprüft; unter Windows selbst ist es noch nicht erprobt.
+
+**Mac, iPhone, iPad** und alles Weitere (Steuerung, Hilfe bei Ruckeln oder fehlendem Ton): [Anleitung zum Herunterladen und Installieren](INSTALLATION.md)
+
+---
 
 Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
 Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise bei Tag, in der Abenddämmerung oder in einer Regennacht.
