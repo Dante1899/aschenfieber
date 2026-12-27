@@ -25,9 +25,15 @@ mehreren Stufen, zeitliche Kantenglättung und eine Physik- und Animationsumgebu
 ## Starten
 
 1. Godot **4.6 oder neuer** laden: https://godotengine.org/download (Standardfassung, nicht „.NET“).
-2. Godot öffnen → **Importieren** → die Datei `godot/project.godot` wählen → **Importieren & Bearbeiten**.
+2. Das Projekt holen – am einfachsten als fertiges Paket (39 MB), entpacken genügt:
+   https://github.com/henryupmeyer-cloud/aschenfieber/raw/claude/aschenfieber-godot/downloads/Aschenfieber-Godot-Vorschau.zip
+   (Wer stattdessen das Repository klont, braucht `git lfs`, sonst fehlt die Kapiteldatei.)
+3. Godot öffnen → **Importieren** → die Datei `godot/project.godot` wählen → **Importieren & Bearbeiten**.
    Der erste Import dauert einige Minuten (Texturen werden umgerechnet).
-3. **F5** startet die Vorschau (auf dem Mac: ⌘B).
+4. **F5** startet die Vorschau (auf dem Mac: ⌘B).
+
+Im Browser lässt sich diese Fassung nicht sinnvoll testen: Godot kann dort nur seinen einfachen Bildrechner nutzen, ohne
+indirektes Licht, Dunst und Spiegelungen – also genau ohne das, worum es hier geht.
 
 | Taste | Wirkung |
 | --- | --- |
