@@ -94,6 +94,10 @@ gewöhnlichen Helligkeitsumfang umgerechnet.
 | `ground_*` | forest_ground_04 |
 | `rock_*` | rock_wall_10 |
 | `stone_*` | stone_brick_wall_001 |
+| `asphalt_*` | asphalt_02 |
+| `gravel_*` | gravel_floor_02 |
+| `sheet_*` | box_profile_metal_sheet (Farbbild auf neutrales Hellgrau gesetzt, damit jede Halle ihren eigenen Farbton bekommt) |
+| `shutter_*` | painted_metal_shutter |
 | `wood_*` | wood_table_large |
 | `rust_*` | rust_coarse_01 |
 | `bark_*` | bark_brown_02 |
@@ -166,6 +170,22 @@ Grundrisse, Wandhöhen und Dachformen der Bebauung rund um das Schloss Johannisb
 - Änderungen: Ausschnitt gewählt, gedreht und auf eine ebene Fläche gesetzt, Wandflächen in Fensterachsen geteilt.
   Fenster, Türen, Läden, Farben und Materialien sind frei gestaltet und nicht Teil der amtlichen Daten.
   Das Schloss selbst ist ein eigenes Modell. Die Umsetzung steht in `tools/geodaten.py`, das Ergebnis in `web/js/citygeo.js`.
+
+## Werksgelände in Laufach (Kapitel 6)
+
+Grundrisse, Wandhöhen und Dachformen der Werkshallen und der Bebauung ringsum stammen aus dem amtlichen
+3D-Gebäudemodell (LoD2) der Bayerischen Vermessungsverwaltung, Kacheln 520_5540 und 520_5538. Die Bodenarten
+(Asphalt, Beton, Schotter, Gras), der Lauf des Bachs, die Dachfarben und die Standorte der Bäume sind aus den amtlichen
+Luftbildern (Digitales Orthophoto DOP20, Kacheln 32520_5540 und 32520_5539) abgeleitet. Die Luftbilder selbst sind im
+Spiel nicht enthalten.
+
+- Quelle: Bayerische Vermessungsverwaltung – www.geodaten.bayern.de
+- Lizenz: Creative Commons Namensnennung 4.0 International (CC BY 4.0), https://creativecommons.org/licenses/by/4.0/deed.de
+- Änderungen: Ausschnitt gewählt und auf eine ebene Fläche gesetzt; Bodenarten und Dachfarben je Feld bzw. Dachfläche
+  gemittelt. Fassaden (Trapezblech, Ziegel, Lichtbänder, Rolltore, Türen), Hof-Inventar, Kranbahn, Zäune und Fahrbahn
+  sind frei gestaltet und nicht Teil der amtlichen Daten. Die Umsetzung steht in `tools/laufach.py`, das Ergebnis in
+  `web/js/laufachgeo.js`.
+- Der Ort ist echt, die Handlung frei erfunden. Im Spiel kommen weder Firmenname noch Firmenzeichen vor.
 
 ## Tonaufnahmen (Datei `snd.pack`)
 
@@ -346,6 +366,7 @@ aufgenommen und als gekreuzte Flächen aufgestellt (`tools/baumbild.py`, `tools/
 | `p_treeb`, `p_treeb2` | jacaranda_tree (zweite Baumart am Schlossplatz, ebenso ausgedünnt) |
 | `p_treec`, `p_treec2` | island_tree_02 (dritte Baumart am Schlossplatz, ebenso ausgedünnt) |
 | `p_firs` | fir_sapling (Jungtannen im Wald, ausgedünnt) |
+| `p_laub1`, `p_laub2`, `p_laub3` | tree_small_02, jacaranda_tree, island_tree_02: Bilder der drei Laubbäume von zwei Seiten auf gekreuzten Flächen (`tools/laubbild.mjs`), für den Baumbestand rund um das Werk in Kapitel 6 |
 | `p_nettle`, `p_weed`, `p_shrub2` | nettle_plant, weed_plant_02, shrub_02 |
 | `p_wheel`, `p_bed`, `p_crutch`, `p_medbox` | wheelchair_01, old_bed_frame, vintage_crutches_01, medical_box |
 | `p_shelf`, `p_desk`, `p_drawer`, `p_stool` | steel_frame_shelves_03, metal_office_desk, drawer_cabinet, metal_stool_01 |

@@ -75,7 +75,7 @@ export class Player {
     const grip = this.air ? 2.4 : 11; this.vel.x = damp(this.vel.x, tx, grip, dt); this.vel.z = damp(this.vel.z, tz, grip, dt); // in der Luft kaum Lenkung
     L.moveCircle(this.pos, (this.vel.x + this.kx) * dt, (this.vel.z + this.kz) * dt, this.r, this.y); this.kx = damp(this.kx, 0, 6, dt); this.kz = damp(this.kz, 0, 6, dt);
     // ---------- Sprung: Absprung nur vom Boden, kostet Ausdauer; Kisten lassen sich so erklimmen ----------
-    const gy = L.groundAt(this.pos.x, this.pos.z, this.y), surf = water ? 'water' : L.theme.step;
+    const gy = L.groundAt(this.pos.x, this.pos.z, this.y), surf = water ? 'water' : L.stepAt(this.pos.x, this.pos.z);
     // Bei festem Bildtakt endet die Flugbahn rechnerisch genau auf Bodenhöhe: auch dann ist es eine Landung mit Ton, Nicken und Staub
     if (this.y <= gy + 0.001 && this.vy <= 0) { if (this.air && this.vy < -0.5) this.touch(-this.vy, surf); this.y = gy; this.vy = 0; this.air = false; if (consume('jump') && this.stamina > 6) { this.vy = water ? 4.0 : 5.4; this.air = true; this.stamina = Math.max(0, this.stamina - 9); this.stamCd = 0.6; Audio.step(surf, true); FX.dust(this.pos.x, this.pos.z, 0.6, -this.vel.x * 0.12, -this.vel.z * 0.12); } }
     else { this.air = true; I.pressed.jump = false; this.vy -= 13.5 * dt; this.y += this.vy * dt;
@@ -83,7 +83,7 @@ export class Player {
     this.land = damp(this.land, 0, 8, dt);
     const sp = Math.hypot(this.vel.x, this.vel.z); this.moveAmt = damp(this.moveAmt, clamp(sp / 3.7, 0, 1.6), 10, dt);
     if (!this.air) { this.bob += dt * sp * 2.3; this.stepAcc += sp * dt; }
-    if (this.stepAcc > (this.sprinting ? 1.75 : 1.4)) { this.stepAcc = 0; Audio.step(water ? 'water' : L.theme.step, this.sprinting);
+    if (this.stepAcc > (this.sprinting ? 1.75 : 1.4)) { this.stepAcc = 0; Audio.step(water ? 'water' : L.stepAt(this.pos.x, this.pos.z), this.sprinting);
       this.foot = -(this.foot || 1); const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); FX.dust(this.pos.x + cy * 0.13 * this.foot + sy * 0.15, this.pos.z - sy * 0.13 * this.foot + cy * 0.15, this.sprinting ? 1 : 0.32, -this.vel.x * 0.14, -this.vel.z * 0.14); } // Staub unter dem Fuß, der gerade aufsetzt, nach hinten weggetreten
     if (this.sprinting && moving) { this.stamina = Math.max(0, this.stamina - 17 * dt); this.stamCd = 0.8; } else { this.stamCd -= dt; if (this.stamCd <= 0) this.stamina = Math.min(100, this.stamina + 24 * dt); }
     // ---------- Aktionen ----------

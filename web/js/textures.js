@@ -239,8 +239,8 @@ const DEFS = {
 // ---------- Fotomaterialien (CC0, Poly Haven): Farbe, Normalen und Rauheit aus Aufnahmen echter Oberflächen ----------
 // Sie liegen als JPG in web/assets/tex (in der App eingebettet). Fehlt eine Datei, bleibt es bei der berechneten Textur.
 const PHOTO = { sandstone: 'sandstone', cobble: 'cobble', facade: 'plaster', roof: 'rooftile', slate: 'slate', planks: 'planks', platanus: 'platanus', lawn: 'lawn',
-  plaster: 'iplaster', tiles: 'tiles', ceiling: 'ceiling', brick: 'brick', concrete: 'concrete', panel: 'panel', labfloor: 'labfloor', labceil: 'labceil', ground: 'ground', rock: 'rock', stone: 'stone', wood: 'wood', rust: 'rust', bark: 'bark' };
-const FALLBACK = { slate: 'roof', planks: 'wood', platanus: 'bark', lawn: 'ground' };
+  plaster: 'iplaster', tiles: 'tiles', ceiling: 'ceiling', brick: 'brick', concrete: 'concrete', panel: 'panel', labfloor: 'labfloor', labceil: 'labceil', ground: 'ground', rock: 'rock', stone: 'stone', wood: 'wood', rust: 'rust', bark: 'bark', asphalt: 'asphalt', gravel: 'gravel', sheet: 'sheet', shutter: 'shutter' };
+const FALLBACK = { slate: 'roof', planks: 'wood', platanus: 'bark', lawn: 'ground', asphalt: 'concrete', gravel: 'ground', sheet: 'panel', shutter: 'rust' };
 const photos = new Map(), users = new Map(); let photoP = null;
 const loadImg = (name) => new Promise((res) => { try { const emb = globalThis.__ASSETS && globalThis.__ASSETS['tex/' + name], im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = emb ? 'data:image/jpeg;base64,' + emb : new URL(`../assets/tex/${name}.jpg`, import.meta.url).href; } catch (e) { res(null); } });
 // Für die Stufen Hoch und Ultra: Farbe und Normalen der großen Flächen in doppelter Auflösung (2048 Pixel) und Höhenkarten für die Relieftiefe
@@ -317,7 +317,7 @@ export function texSet(name) {
 // weiche Helligkeitsflecken, wechselnden Glanz und – an Wänden – einen Schmutzrand über dem Boden. Klinikwände tragen
 // zusätzlich den zweifarbigen Anstrich alter Krankenhäuser: unten glänzende Ölfarbe, darüber Kalkputz, dazwischen ein Strich.
 //   v Stärke der Flecken, s Maßstab (1/m), g Schmutzrand, dado [r, g, b, Höhe in m]
-const SURF = { cobble: { v: 0.2, s: 0.1 }, ground: { v: 0.24, s: 0.14 }, lawn: { v: 0.2, s: 0.16 }, concrete: { v: 0.2, s: 0.32, g: 0.3 }, tiles: { v: 0.13, s: 0.36 }, labfloor: { v: 0.1, s: 0.3 },
+const SURF = { asphalt: { v: 0.2, s: 0.22, g: 0.25 }, gravel: { v: 0.2, s: 0.1 }, cobble: { v: 0.2, s: 0.1 }, ground: { v: 0.24, s: 0.14 }, lawn: { v: 0.2, s: 0.16 }, concrete: { v: 0.2, s: 0.32, g: 0.3 }, tiles: { v: 0.13, s: 0.36 }, labfloor: { v: 0.1, s: 0.3 },
   plaster: { v: 0.15, s: 0.55, g: 0.45, dado: [0.6, 0.71, 0.62, 1.32] }, brick: { v: 0.16, s: 0.4, g: 0.35 }, panel: { v: 0.08, s: 0.45, g: 0.25 }, ceiling: { v: 0.16, s: 0.45 }, labceil: { v: 0.07, s: 0.4 },
   rock: { v: 0.16, s: 0.25, g: 0.25 }, stone: { v: 0.15, s: 0.3, g: 0.3 }, facade: { v: 0.1, s: 0.22, g: 0.35 }, sandstone: { v: 0.12, s: 0.26, g: 0.3 } };
 const SURF_PARS = `

@@ -229,7 +229,20 @@ await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE')
 ok('Tor bleibt zu, solange der Endgegner lebt', await page.evaluate(() => window.__game.G.mode === 'play'));
 const boss = await page.evaluate(async () => { const { G, En } = window.__game, b = G.level.boss; b.activate(); await new Promise(r => setTimeout(r, 1500)); const st = b.state; En.damage(b, b.hp * 0.4, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); await new Promise(r => setTimeout(r, 3000)); const n = En.alive(); En.damage(b, 1e6, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); return { st, summoned: n, alive: G.level.bossAlive, left: En.alive() }; });
 ok('Endgegner ruft Verstärkung und stirbt', boss.summoned > 1 && !boss.alive && boss.left === 0, JSON.stringify(boss));
-await page.waitForTimeout(600); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'end'); ok('Abspann erreicht', true);
+await page.waitForTimeout(600); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'brief');
+
+// Kapitel 6, Eisenwerk Laufach: vermessenes Gelände mit Bodenarten, Torkarte, Hinterhalt, Tor am Bach, Ausgang, Abspann
+ok('Kapitel 6 ist das Eisenwerk', await page.evaluate(() => window.__game.G.level.def.id === 'works'));
+await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play');
+const werk = await page.evaluate(() => { const g = window.__game, L = g.G.level, K = {}, at = {}; L.gk.forEach((row, r) => { for (let c = 0; c < row.length; c++) { K[row[c]] = (K[row[c]] || 0) + 1; if (!at[row[c]] && !L.isWall(c, r)) at[row[c]] = [(c + 0.5) * 3, (r + 0.5) * 3]; } });
+  let inst = 0; L.group.traverse((o) => { if (o.isInstancedMesh && o.count > 20) inst += o.count; });
+  return { geb: L.def.geo.b.length, arten: Object.keys(K).sort().join(''), gras: at.g ? L.stepAt(...at.g) : '', asphalt: at.a ? L.stepAt(...at.a) : '', hind: L.props.filter(p => p.solid).length, baeume: L.def.geo.trees.length, inst, gegner: g.En.alive(), start: L.objective }; });
+ok('Eisenwerk: vermessene Gebäude, fünf Bodenarten, Tritt nach Boden, Hof-Inventar, Kulissenbäume', werk.geb > 300 && werk.arten === 'agksy' && werk.gras === 'dirt' && werk.asphalt === 'concrete' && werk.hind > 150 && werk.inst >= werk.baeume * 0.9 && werk.gegner > 20 && /Torkarte/.test(werk.start), JSON.stringify(werk));
+await page.evaluate(() => { window.__game.G.player.hp = 1e6; window.__game.En.clear(); });
+await tp('x'); await wait(() => window.__game.G.player.keys.has('x')); await wait(() => window.__game.En.alive() >= 3);
+ok('Eisenwerk: Torkarte aufgenommen, Hinterhalt gestartet', await page.evaluate(() => /Tor am Bach/.test(window.__game.G.level.objective)));
+await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.z -= 2; }); await wait(() => window.__game.G.level.doors.find(d => d.lock === 'x').open >= 1); ok('Tor am Bach geöffnet', true);
+await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'end'); ok('Abspann erreicht', true);
 await page.click('#s-end [data-go="quit"]'); await wait(() => window.__game.G.mode === 'menu'); ok('Zurück im Hauptmenü', true);
 ok('Keine Laufzeitfehler', errs === 0, String(errs));
 console.log(fails ? `${fails} Test(s) fehlgeschlagen` : 'Alle Tests bestanden');

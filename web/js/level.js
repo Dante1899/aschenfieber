@@ -6,9 +6,9 @@ import { mat, sprite, skyTex } from './textures.js';
 import { FX } from './fx.js';
 import { Grenades, GRENADE, grenadeMesh } from './grenade.js';
 import { Audio } from './audio.js';
-import { dress } from './dressing.js';
+import { dress, carEnv } from './dressing.js';
 import { buildReflection } from './reflect.js';
-import { prop, hasProp } from './props.js';
+import { prop, hasProp, propSize } from './props.js';
 
 const THEMES = {
   sanatorium: { H: 3.4, floorRep: 2, wall: 'plaster', wall2: 'plaster', floor: 'tiles', ceil: 'ceiling', door: 'wood', fog: 0x06080a, fogD: 0.052, hemi: [0x6f7c8c, 0x2a231c, 1.1], lamp: 0xffc58a, lampI: 34, env: 0.12, pAmb: 0.2, reverb: [2.4, 0.3], step: 'tile' },
@@ -97,7 +97,7 @@ function coneMat(color, fogD) {
 
 export class Level {
   constructor(def) {
-    this.def = def; const tb = THEMES[def.theme]; this.tod = tb.tod ? (tb.tod[G.settings.tod] ? G.settings.tod : 'day') : null; this.theme = this.tod ? { ...tb, ...tb.tod[this.tod], tod: this.tod } : tb; this.H = this.theme.H; this.HOUSE = HOUSE;
+    this.def = def; const tb = THEMES[def.theme]; this.tod = tb.tod ? (tb.tod[G.settings.tod] ? G.settings.tod : 'day') : null; this.theme = this.tod ? { ...tb, ...tb.tod[this.tod], tod: this.tod } : tb; if (def.over) this.theme = { ...this.theme, ...def.over }; this.gk = def.ground || null; this.H = this.theme.H; this.HOUSE = HOUSE;
     this.map = def.map.map(r => r.split('')); this.h = this.map.length; this.w = this.map[0].length;
     this.initGeo();
     this.doors = []; this.props = []; this.pickups = []; this.lamps = []; this.notes = []; this.spawns = {}; this.queue = []; this.boom = []; this.cars = [];
@@ -112,6 +112,8 @@ export class Level {
   blocked(c, r) { const ch = this.ch(c, r); return isWallCh(ch) || ch === '~'; }
   navBlocked(c, r) { return this.blocked(c, r) || (!!this.gin && this.gin[r * this.w + c] === 1); } // Wegsuche: auch Felder, deren Mitte in einem Haus liegt
   solidWorld(x, z) { return this.navBlocked(Math.floor(x / CELL), Math.floor(z / CELL)); }
+  // Trittgeräusch nach Bodenart (Werksgelände): auf Gras und Schotter klingt es nach Erde
+  stepAt(x, z) { const row = this.gk && this.gk[Math.floor(z / CELL)], k = row ? row[Math.floor(x / CELL)] : ''; return k === 'g' || k === 'y' ? 'dirt' : this.theme.step; }
   // Vermessene Gebäude (Kapitel 1): Kollision an den echten Grundrisskanten statt an Rasterfeldern
   initGeo() {
     const g = this.def.geo; if (!g) return; const W = this.w, n = W * this.h, E = this.gEd = [], gE = this.gE = new Array(n), gin = this.gin = new Uint8Array(n);
@@ -138,7 +140,7 @@ export class Level {
 
   build() {
     const T = this.theme, H = this.H, g = this.group, S = CELL, q = G.q;
-    const floor = acc(), ceil = acc(), wA = acc(), wB = acc(), water = acc(), base = acc(), corn = acc(), lawn = acc();
+    const floor = acc(), ceil = acc(), wA = acc(), wB = acc(), water = acc(), base = acc(), corn = acc(), lawn = acc(), asph = acc(), grav = acc(), conc = acc(), GK = this.gk;
     // Sockelleiste am Boden und Leiste unter der Decke: nehmen den Wänden das Kulissenhafte
     const TB = T.moon ? null : T.metal ? { h: 0.16, d: 0.03 } : T.pipes ? { h: 0.24, d: 0.05 } : { h: 0.16, d: 0.026 }, TC = T.moon || (T.pipes && !T.metal) ? null : T.metal ? { h: 0.1, d: 0.07 } : { h: 0.09, d: 0.04 };
     const trim = (P, n) => {
@@ -159,9 +161,16 @@ export class Level {
     for (let r = 0; r < this.h; r++) for (let c = 0; c < this.w; c++) {
       const ch = this.map[r][c]; if (isWallCh(ch) && !(GEO && ch === '#')) continue;
       const x0 = c * S, x1 = x0 + S, z0 = r * S, z1 = z0 + S, x = x0 + S / 2, z = z0 + S / 2;
-      const pit = ch === '~', fy = pit ? -PIT : 0;
-      quad(pit ? lawn : floor, [[x0, fy, z1], [x1, fy, z1], [x1, fy, z0], [x0, fy, z0]], [0, 1, 0], [[c * fr, (-r - 1) * fr], [(c + 1) * fr, (-r - 1) * fr], [(c + 1) * fr, -r * fr], [c * fr, -r * fr]], pit ? [macro(c, r + 1), macro(c + 1, r + 1), macro(c + 1, r), macro(c, r)] : [ao(c, r + 1), ao(c + 1, r + 1), ao(c + 1, r), ao(c, r)]);
-      if (!pit) wet.push([c, r]);
+      const pit = ch === '~', fy = pit ? -PIT : 0, gk = GK ? GK[r][c] : '';
+      if (gk === 's') { // Bach: betoniertes Gerinne, anderthalb Meter tief, darin flaches Wasser
+        const D = 1.5, isS = (cc, rr) => cc < 0 || rr < 0 || cc >= this.w || rr >= this.h || GK[rr][cc] === 's', side = (cc, rr, P, n) => { if (!isS(cc, rr)) quad(conc, P, n, [[0, -D / 3], [1, -D / 3], [1, 0], [0, 0]], [0.5, 0.5, 0.85, 0.85]); };
+        quad(conc, [[x0, -D, z1], [x1, -D, z1], [x1, -D, z0], [x0, -D, z0]], [0, 1, 0], [[c, -r - 1], [c + 1, -r - 1], [c + 1, -r], [c, -r]], [0.45, 0.45, 0.45, 0.45]);
+        quad(water, [[x0, -D + 0.3, z1], [x1, -D + 0.3, z1], [x1, -D + 0.3, z0], [x0, -D + 0.3, z0]], [0, 1, 0], [[0, 0], [1, 0], [1, 1], [0, 1]], [1, 1, 1, 1]);
+        side(c, r - 1, [[x0, -D, z0], [x1, -D, z0], [x1, 0, z0], [x0, 0, z0]], [0, 0, 1]); side(c, r + 1, [[x1, -D, z1], [x0, -D, z1], [x0, 0, z1], [x1, 0, z1]], [0, 0, -1]);
+        side(c - 1, r, [[x0, -D, z1], [x0, -D, z0], [x0, 0, z0], [x0, 0, z1]], [1, 0, 0]); side(c + 1, r, [[x1, -D, z0], [x1, -D, z1], [x1, 0, z1], [x1, 0, z0]], [-1, 0, 0]); continue; }
+      const bk = pit || gk === 'g' ? lawn : gk === 'a' ? asph : gk === 'y' ? grav : gk === 'k' ? conc : floor, f2 = bk === floor ? fr : bk === conc ? 0.5 : 1, gv = (gx, gz) => ao(gx, gz) * (0.93 + 0.1 * Math.sin(gx * 0.83 + 1.3) * Math.sin(gz * 0.61 + 0.4) + 0.05 * Math.sin(gx * 0.27 - gz * 0.33)); // große, weiche Flecken: der Hof ist nicht überall gleich hell
+      quad(bk, [[x0, fy, z1], [x1, fy, z1], [x1, fy, z0], [x0, fy, z0]], [0, 1, 0], [[c * f2, (-r - 1) * f2], [(c + 1) * f2, (-r - 1) * f2], [(c + 1) * f2, -r * f2], [c * f2, -r * f2]], pit ? [macro(c, r + 1), macro(c + 1, r + 1), macro(c + 1, r), macro(c, r)] : gk ? [gv(c, r + 1), gv(c + 1, r + 1), gv(c + 1, r), gv(c, r)].map((v) => v * (gk === 'y' ? 0.62 : gk === 'k' ? 0.66 : gk === 'a' ? 0.8 : 1)) : [ao(c, r + 1), ao(c + 1, r + 1), ao(c + 1, r), ao(c, r)]);
+      if (!pit && gk !== 'g' && gk !== 'y') wet.push([c, r]);
       if (ch === '#') continue; // Randfeld der vermessenen Stadt: nur Pflaster, die Häuser kommen aus den Geodaten
       if (pit) { // Grabenwände unter Platz, Brücke und Schloss
         const lo = (nb, P, n) => { if (nb !== '~') quad(wB, P, n, [[0, -PIT / 1.5], [2, -PIT / 1.5], [2, 0], [0, 0]], [0.62, 0.62, 0.92, 0.92]); };
@@ -194,11 +203,20 @@ export class Level {
     }
     const vc = { vertexColors: true };
     const wallOpts = T.metal ? { ...vc, metalness: T.metal } : vc;
-    for (const m of [toMesh(floor, mat(T.floor, vc)), lawn.pos.length && toMesh(lawn, mat('lawn', vc)), T.ceil && toMesh(ceil, mat(T.ceil, vc)), toMesh(wA, mat(T.wall, wallOpts)), toMesh(wB, mat(T.wall2, wallOpts))]) if (m) { g.add(m); this.geos.push(m.geometry); }
+    const hof = { ...vc, name: 'hof', roughness: T.rain ? 0.6 : 1 }; // Werksgelände: eigene Werkstoffe, damit nasser Glanz nicht auf andere Kapitel abfärbt
+    for (const m of [toMesh(floor, mat(T.floor, vc)), lawn.pos.length && toMesh(lawn, mat('lawn', vc)), asph.pos.length && toMesh(asph, mat('asphalt', hof)), grav.pos.length && toMesh(grav, mat('gravel', { ...vc, name: 'hof' })), conc.pos.length && toMesh(conc, mat('concrete', hof)), T.ceil && toMesh(ceil, mat(T.ceil, vc)), toMesh(wA, mat(T.wall, wallOpts)), toMesh(wB, mat(T.wall2, wallOpts))]) if (m) { g.add(m); this.geos.push(m.geometry); }
     const trimMat = T.metal ? mat('rust', { ...vc, metalness: 0.7, color: 0x7d848c }) : T.pipes ? mat('concrete', { ...vc, color: 0xb0b6a8 }) : mat('wood', { ...vc, color: 0xa08a6c });
     for (const m of [toMesh(base, trimMat), toMesh(corn, trimMat)]) if (m) { g.add(m); this.geos.push(m.geometry); }
     const wm = toMesh(water, new THREE.MeshStandardMaterial({ color: 0x0b1710, roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.82, envMapIntensity: 3 }));
     if (wm) { g.add(wm); this.geos.push(wm.geometry); }
+    // Kulissenbäume aus dem Luftbild (Werksgelände): je Baumart eine Instanzgruppe aus zwei gekreuzten Bildflächen
+    const BT = this.def.geo && this.def.geo.trees, kinds = ['p_laub1', 'p_laub2', 'p_laub1', 'p_laub2', 'p_fir2', 'p_laub2', 'p_laub3'].filter(hasProp);
+    if (BT && kinds.length) { const by = {}; BT.forEach((t, i) => { const k = kinds[(i * 7 + Math.abs(Math.round(t[0]))) % kinds.length]; (by[k] = by[k] || []).push(t); });
+      const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), P = new THREE.Vector3(), K = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+      for (const k in by) { const o = prop(k), sy = propSize(k).y, wide = k === 'p_laub2'; let ms = null; o.updateMatrixWorld(true); o.traverse((m) => { if (m.isMesh && !ms) ms = m; }); if (!ms) continue;
+        const mt = ms.material.clone(); mt.color.multiply(new THREE.Color(T.day ? 0xb4bcb0 : 0x9aa49a)); const inst = new THREE.InstancedMesh(ms.geometry, mt, by[k].length);
+        by[k].forEach(([x, z, h], i) => { const hh = k === 'p_laub3' ? h * 0.42 : wide ? h * 0.95 : h * 1.1, s = hh / sy; Q.setFromAxisAngle(UP, (x * 1.7 + z * 2.3) % 6.283); P.set(x, -0.15, z); K.set(s * (wide ? 0.8 : 1.15), s, s * (wide ? 0.8 : 1.15)); inst.setMatrixAt(i, M.compose(P, Q, K).multiply(ms.matrixWorld)); });
+        inst.instanceMatrix.needsUpdate = true; inst.castShadow = false; inst.receiveShadow = false; inst.frustumCulled = false; g.add(inst); } }
     this.refl = buildReflection(this, wet); if (this.refl) g.add(this.refl);
 
     // Licht
@@ -236,6 +254,20 @@ export class Level {
     G.scene.fog = new THREE.FogExp2(T.fog, T.fogD); G.scene.background = new THREE.Color(T.fog); G.scene.environmentIntensity = T.env;
     if (T.sky) this.makeSky(T.sky); G.scene.environment = this.envTex || G.envRoom;
     if (T.city) mat(T.floor, { vertexColors: true }).roughness = T.rain ? 0.55 : 1; // nasses Pflaster glänzt
+    this.carProbe();
+  }
+
+  // Umgebungsaufnahme für den Autolack: ein Rundumbild des fertigen Levels (Himmel, Fassaden, Pflaster, Laternen) über einem Fahrzeug nahe dem Start.
+  // In ihm spiegeln sich Blech und Scheiben aller Fahrzeuge; das allgemeine Umgebungslicht kennt nur den Himmel.
+  carProbe() {
+    carEnv(null); if (!this.cars.length || !G.renderer || window.__noProbe) return;
+    const s = this.start; let c = this.cars[0], bd = 1e9; for (const k of this.cars) { const d = Math.hypot(k.x - s.x, k.z - s.z) + (k.burn ? 60 : 0); if (d < bd) { bd = d; c = k; } }
+    try { const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: false }), cam = new THREE.CubeCamera(0.4, 900, rt); cam.position.set(c.x, 2.9, c.z);
+      const sp = this.sky ? this.sky.position.clone() : null; if (sp) { this.sky.position.set(c.x, sp.y, c.z); this.sky.updateMatrixWorld(true); } G.scene.updateMatrixWorld(true);
+      cam.update(G.renderer, G.scene); if (sp) this.sky.position.copy(sp);
+      const pm = new THREE.PMREMGenerator(G.renderer); this.carEnvTex = pm.fromCubemap(rt.texture).texture; pm.dispose(); rt.dispose(); G.renderer.setRenderTarget(null);
+      carEnv(this.carEnvTex, this.theme.day ? 1 : 1.3);
+    } catch (e) { carEnv(null); }
   }
 
   // Himmelskuppel mit Verlauf, Sonne und ziehenden Wolken; aus ihr entsteht auch das Umgebungslicht für Spiegelungen
@@ -544,7 +576,7 @@ export class Level {
   interactable() {
     const pl = G.player;
     for (const n of this.notes) if (Math.hypot(n.x - pl.pos.x, n.z - pl.pos.z) < 1.9) return { kind: 'note', n, label: 'Dokument lesen' };
-    if (this.exit && Math.hypot(this.exit.x - pl.pos.x, this.exit.z - pl.pos.z) < 2.2) return this.bossAlive ? { kind: 'locked', label: 'Das Tor ist blockiert' } : { kind: 'exit', label: this.def.id === 'garden' ? 'Kapelle verlassen' : 'Weiter nach unten' };
+    if (this.exit && Math.hypot(this.exit.x - pl.pos.x, this.exit.z - pl.pos.z) < 2.2) return this.bossAlive ? { kind: 'locked', label: 'Das Tor ist blockiert' } : { kind: 'exit', label: this.def.id === 'garden' ? 'Kapelle verlassen' : this.def.id === 'works' ? 'Zum Bahndamm' : 'Weiter nach unten' };
     return null;
   }
 
@@ -605,6 +637,7 @@ export class Level {
     G.scene.remove(this.group);
     for (const g of this.geos) g.dispose(); this.dress.dispose(); if (this.refl) this.refl.userData.free();
     if (this.moon && this.moon.shadow.map) this.moon.shadow.map.dispose();
+    carEnv(null); if (this.carEnvTex) this.carEnvTex.dispose();
     if (this.sky) this.sky.material.dispose(); if (this.skyTexture) this.skyTexture.dispose(); if (this.envTex) { this.envTex.dispose(); if (G.scene.environment === this.envTex) G.scene.environment = G.envRoom; }
   }
 }

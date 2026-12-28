@@ -148,12 +148,13 @@ h2 { font-family: var(--display); font-weight: 700; text-transform: uppercase; f
 .todrow { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; } .tod { font-family: var(--display); font-size: 18px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--bone); background: var(--panel); border: 1px solid var(--line); padding: 7px 14px; cursor: pointer; } .tod.sel { border-color: var(--blood); background: rgba(184, 20, 26, 0.22); } .tod:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
 .diff.sel { border-color: var(--blood); background: rgba(184, 20, 26, 0.22); } .diff.sel span { color: var(--bone); }
 .diff:focus-visible, .chap:focus-visible { outline: 2px solid var(--bone); outline-offset: 2px; }
-#chapters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+#chapters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .chap { text-align: left; background: var(--panel); border: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; min-width: 0; }
 .chap i { font-style: normal; font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--ash); }
 .chap b { font-family: var(--display); font-size: 18px; text-transform: uppercase; overflow-wrap: anywhere; }
 .chap:disabled { opacity: 0.35; cursor: default; } .chap:not(:disabled):hover { border-color: var(--blood); }
 @media (max-width: 760px) { #s-menu { grid-template-columns: 1fr; } #chapters { grid-template-columns: 1fr 1fr; } }
+@media (max-height: 480px) { .chap b { font-size: 15px; } }
 
 .panel { background: var(--panel); border: 1px solid var(--line); padding: clamp(16px, 3vw, 30px); display: flex; flex-direction: column; gap: 16px; margin-block: auto; width: min(100%, 760px); }
 .rowset { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(0, 2fr) 64px; gap: 12px; align-items: center; }

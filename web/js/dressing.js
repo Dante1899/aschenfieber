@@ -30,38 +30,48 @@ Object.assign(TPL, {
 // stehen als Stützpunkte in Tabellen, die Radhäuser sind in die Unterkante geschnitten. Aus demselben Netz entstehen Blech, Scheiben,
 // Fugen (Türspalte, B-Säule) und ein Streifen auf der Flanke (für die Lackierung von Einsatzwagen).
 function carTpl(S) {
-  const tab = (T, z) => { if (z >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (z >= T[i][0]) { const a = T[i - 1], b = T[i]; return b[1] + (a[1] - b[1]) * (z - b[0]) / (a[0] - b[0]); } return T[T.length - 1][1]; };
+  const lin = (T, z) => { if (z >= T[0][0]) return T[0][1]; for (let i = 1; i < T.length; i++) if (z >= T[i][0]) { const a = T[i - 1], b = T[i]; return b[1] + (a[1] - b[1]) * (z - b[0]) / (a[0] - b[0]); } return T[T.length - 1][1]; };
+  const KS = [[-0.1, 1], [-0.05, 2], [0, 3], [0.05, 2], [0.1, 1]], tab = (T, z) => { let v = 0; for (const [d, w] of KS) v += w * lin(T, z + d); return v / 9; }; // Stützpunkte weich verrundet: keine Knicke im Blech
   const zA = S.top[0][0], zB = S.top[S.top.length - 1][0], zs = [zB];
-  for (let z = zA; z > zB; z -= 0.09) zs.push(z);
+  for (let z = zA; z > zB; z -= 0.06) zs.push(z);
   for (const T of [S.top, S.belt, S.half, S.roofW]) for (const q of T) zs.push(q[0]);
-  for (const r of [...S.side, S.wind, S.rear]) zs.push(r[0], r[1]); for (const z of S.seams) zs.push(z + 0.008, z - 0.008); for (const zc of S.wheels) zs.push(zc + S.R, zc - S.R);
-  zs.sort((a, b) => b - a); const Z = zs.filter((z, i) => i === 0 || zs[i - 1] - z > 0.006);
-  const ring = (z) => { const yt = tab(S.top, z), yb = Math.min(tab(S.belt, z), yt - 0.03), wm = tab(S.half, z), wt = Math.min(tab(S.roofW, z), wm - 0.03), cab = yt - yb;
-    let ya = tab(S.base, z); for (const zc of S.wheels) { const dz = Math.abs(z - zc); if (dz < S.R) ya = Math.max(ya, S.axle + Math.sqrt(S.R * S.R - dz * dz)); }
-    const ym = Math.min(Math.max(yb * 0.7, ya + 0.05), yb - 0.07);
-    const h = [[0, ya], [wm * 0.9, ya], [wm * 0.985, Math.min(ya + 0.05, ym - 0.01)], [wm, ym], [wm * 0.992, yb - 0.05], [wm * 0.95, yb], [wt, yb + cab * 0.9], [wt * 0.8, yb + cab * 0.995], [0, yt + 0.012]];
-    const r = h.map(q => [q[0], q[1], z]); for (let j = 7; j >= 1; j--) r.push([-h[j][0], h[j][1], z]); r.yc = (ya + yt) / 2; return r; };
-  const P = Z.map(ring), M = 16, n = Z.length, N = [];
+  for (const r of S.side) zs.push(r[0], r[0] - 0.035, r[1] + 0.035, r[1]); for (const r of [S.wind, S.rear]) zs.push(r[0], r[1]);
+  for (const z of S.seams) zs.push(z + 0.007, z - 0.007); for (const zc of S.wheels) for (let a = 0; a <= 12; a++) zs.push(zc + S.R * Math.cos(a * Math.PI / 12));
+  const zq = zs.filter(z => z <= zA && z >= zB).sort((a, b) => b - a), Z = zq.filter((z, i) => i === 0 || zq[i - 1] - z > 0.005);
+  // Querschnitt (halbe Seite, von der Bodenmitte über Schweller, Flanke, Schulter und Scheibe zur Dachmitte): 13 Punkte.
+  // Am Radlauf steht das Blech bis zur Kante fast senkrecht (scharfe Radlaufkante), am Schweller ist es eingezogen.
+  const at = (z) => ({ yt: tab(S.top, z), yb: Math.min(tab(S.belt, z), tab(S.top, z) - 0.02), wm: tab(S.half, z), wt: Math.min(tab(S.roofW, z), tab(S.half, z) - 0.03) });
+  const ring = (z) => { const { yt, yb, wm, wt } = at(z), cab = yt - yb, y0 = lin(S.base, z); let ya = y0;
+    for (const zc of S.wheels) { const dz = Math.abs(z - zc); if (dz < S.R) ya = Math.max(ya, S.axle + Math.sqrt(S.R * S.R - dz * dz)); }
+    const k = Math.min(1, Math.max(0, (ya - y0) / 0.12)), ym = Math.min(Math.max(yb * 0.62, ya + 0.05), yb - 0.12);
+    const h = [[0, ya], [wm * (0.86 + 0.115 * k), ya], [wm * (0.955 + 0.033 * k), Math.min(ya + 0.035 - 0.023 * k, ym - 0.02)], [wm * (0.99 + 0.006 * k), Math.min(ya + 0.11 - 0.08 * k, ym - 0.01)], [wm, ym], [wm * 0.992, Math.max(ym + 0.01, yb - 0.13)], [wm * 0.972, yb - 0.04], [wm * 0.945, yb],
+      [wt + (wm * 0.945 - wt) * 0.14, yb + cab * 0.86], [wt * 0.9, yb + cab * 0.995], [wt * 0.62, yt + 0.008], [wt * 0.3, yt + 0.014], [0, yt + 0.016]];
+    const r = h.map(q => [q[0], q[1], z]); let arc = 0; r.forEach((q, j) => { if (j) arc += Math.hypot(q[0] - r[j - 1][0], q[1] - r[j - 1][1]); q.uv = [z * 5, arc * 5]; }); // Flockenmuster: fünf Kacheln je Meter
+    for (let j = 11; j >= 1; j--) { const q = [-h[j][0], h[j][1], z]; q.uv = r[j].uv; r.push(q); } r.yc = (ya + yt) / 2; return r; };
+  const P = Z.map(ring), M = 24, n = Z.length, N = [];
   const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (v) => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
   for (let i = 0; i < n; i++) { N.push([]); for (let j = 0; j < M; j++) { let v = unit(cross(sub3(P[i][(j + 1) % M], P[i][(j + M - 1) % M]), sub3(P[Math.min(i + 1, n - 1)][j], P[Math.max(i - 1, 0)][j]))); if (v[0] * P[i][j][0] + v[1] * (P[i][j][1] - P[i].yc) < 0) v = [-v[0], -v[1], -v[2]]; N[i].push(v); } }
-  const mk = () => ({ p: [], n: [], u: [] }), out = { body: mk(), glass: mk(), trim: mk(), band: mk() };
-  const tri = (o, a, na, b, nb, c, nc) => { const f = cross(sub3(b, a), sub3(c, a)); if (f[0] * (na[0] + nb[0] + nc[0]) + f[1] * (na[1] + nb[1] + nc[1]) + f[2] * (na[2] + nb[2] + nc[2]) < 0) { const t = b, tn = nb; b = c; nb = nc; c = t; nc = tn; } o.p.push(...a, ...b, ...c); o.n.push(...na, ...nb, ...nc); o.u.push(0, 0, 0, 0, 0, 0); };
+  const mk = () => ({ p: [], n: [], u: [] }), out = { body: mk(), glass: mk(), trim: mk(), band: mk() }, U0 = [0, 0];
+  const tri = (o, a, na, b, nb, c, nc) => { const f = cross(sub3(b, a), sub3(c, a)); if (f[0] * (na[0] + nb[0] + nc[0]) + f[1] * (na[1] + nb[1] + nc[1]) + f[2] * (na[2] + nb[2] + nc[2]) < 0) { const t = b, tn = nb; b = c; nb = nc; c = t; nc = tn; } o.p.push(...a, ...b, ...c); o.n.push(...na, ...nb, ...nc); o.u.push(...(a.uv || U0), ...(b.uv || U0), ...(c.uv || U0)); };
   const within = (z, r) => z < r[0] && z > r[1];
-  for (let i = 0; i < n - 1; i++) { const zm = (Z[i] + Z[i + 1]) / 2, seam = S.seams.some(z => Math.abs(zm - z) < 0.008), sideG = S.side.some(r => within(zm, r)), topG = within(zm, S.wind) || within(zm, S.rear), band = S.band && within(zm, S.band);
-    for (let j = 0; j < M; j++) { const k = j < 8 ? j : 15 - j, j1 = (j + 1) % M;
-      const o = k === 5 && sideG && !seam ? out.glass : k >= 6 && topG ? out.glass : seam && k >= 2 && k <= 5 ? out.trim : band && k === 3 ? out.band : out.body;
+  for (let i = 0; i < n - 1; i++) { const zm = (Z[i] + Z[i + 1]) / 2, seam = S.seams.some(z => Math.abs(zm - z) < 0.007), sg = S.side.find(r => within(zm, r)), sideG = sg && zm < sg[0] - 0.035 && zm > sg[1] + 0.035;
+    const post = !sg && S.side.some((r, q) => q > 0 && zm < S.side[q - 1][1] && zm > r[0]), topG = within(zm, S.wind) || within(zm, S.rear), band = S.band && within(zm, S.band); // post: schwarze Säule zwischen zwei Seitenscheiben
+    for (let j = 0; j < M; j++) { const k = j < 12 ? j : 23 - j, j1 = (j + 1) % M;
+      const o = k === 7 ? (sideG ? out.glass : sg || post ? out.trim : out.body) : k >= 9 && topG ? out.glass : k <= 1 ? out.trim : seam && k <= 6 ? out.trim : band && k === 4 ? out.band : out.body;
       tri(o, P[i][j], N[i][j], P[i + 1][j], N[i + 1][j], P[i + 1][j1], N[i + 1][j1]); tri(o, P[i][j], N[i][j], P[i + 1][j1], N[i + 1][j1], P[i][j1], N[i][j1]); } }
   for (const [i, nz] of [[0, 1], [n - 1, -1]]) { const cN = [0, 0, nz], cP = [0, P[i].yc, Z[i]]; for (let j = 0; j < M; j++) tri(out.body, cP, cN, P[i][j], cN, P[i][(j + 1) % M], cN); } // Bug und Heck
-  out.S = { ...S, wm: Math.max(...S.half.map(q => q[1])) }; return out;
+  out.S = { ...S, wm: Math.max(...S.half.map(q => q[1])), at, zf: zA, zr: zB }; return out;
 }
-const SEDAN = { top: [[2.2, 0.6], [2.12, 0.69], [1.9, 0.76], [1.0, 0.88], [0.92, 0.91], [0.22, 1.38], [-0.2, 1.42], [-0.85, 1.39], [-1.5, 1.0], [-1.58, 0.97], [-2.08, 0.93], [-2.2, 0.82]], belt: [[2.2, 0.57], [1.0, 0.85], [0.92, 0.88], [-1.58, 0.94], [-2.2, 0.79]],
-  half: [[2.2, 0.6], [2.1, 0.76], [1.75, 0.85], [1.4, 0.88], [-1.4, 0.88], [-1.8, 0.85], [-2.1, 0.78], [-2.2, 0.64]], roofW: [[2.2, 0.5], [2.0, 0.72], [1.0, 0.78], [0.92, 0.76], [0.22, 0.62], [-0.85, 0.62], [-1.58, 0.74], [-2.1, 0.7], [-2.2, 0.55]],
-  base: [[2.2, 0.32], [2.05, 0.22], [-2.05, 0.24], [-2.2, 0.36]], wheels: [1.36, -1.36], R: 0.39, axle: 0.31, side: [[0.22, -0.28], [-0.36, -0.85]], wind: [0.92, 0.22], rear: [-0.85, -1.5], seams: [0.96, -0.32, -1.22], band: [1.9, -1.9] };
+// Mittelklassewagen, 4,5 m lang, 1,8 m breit, Radstand 2,7 m
+const SEDAN = { top: [[2.25, 0.66], [2.18, 0.75], [2.0, 0.83], [1.0, 0.96], [0.9, 0.99], [0.15, 1.4], [-0.3, 1.45], [-1.0, 1.41], [-1.65, 1.08], [-1.75, 1.05], [-2.17, 1.0], [-2.25, 0.9]], belt: [[2.25, 0.63], [1.0, 0.93], [0.9, 0.955], [-1.65, 1.02], [-1.75, 1.03], [-2.25, 0.88]],
+  half: [[2.25, 0.64], [2.17, 0.79], [1.9, 0.87], [1.5, 0.9], [-1.5, 0.9], [-1.9, 0.87], [-2.17, 0.8], [-2.25, 0.67]], roofW: [[2.25, 0.5], [2.0, 0.74], [1.0, 0.8], [0.9, 0.78], [0.15, 0.6], [-1.0, 0.6], [-1.65, 0.74], [-2.17, 0.72], [-2.25, 0.56]],
+  base: [[2.25, 0.34], [2.1, 0.2], [-2.1, 0.22], [-2.25, 0.36]], wheels: [1.38, -1.32], R: 0.39, axle: 0.33, side: [[0.66, -0.3], [-0.38, -1.05], [-1.13, -1.5]], wind: [0.9, 0.15], rear: [-1.0, -1.65], seams: [0.98, -0.34, -1.09], band: [1.95, -1.95] };
 Object.assign(TPL, {
   tyre: tplOf(new THREE.TorusGeometry(0.8, 0.2, 8, 22)),
+  tyre2: tplOf(new THREE.LatheGeometry([[0.62, -0.5], [0.7, -0.5], [0.93, -0.46], [0.985, -0.38], [1, -0.28], [1, 0.28], [0.985, 0.38], [0.93, 0.46], [0.7, 0.5], [0.62, 0.5]].map(q => new THREE.Vector2(q[0], q[1])), 28)), // Reifen: flache Lauffläche, runde Schultern (Achse y)
   sedan: carTpl(SEDAN),
-  kombi: carTpl({ ...SEDAN, top: [[2.2, 0.6], [2.12, 0.69], [1.9, 0.76], [1.0, 0.88], [0.92, 0.91], [0.22, 1.38], [-0.2, 1.43], [-1.72, 1.41], [-2.08, 0.98], [-2.14, 0.9], [-2.2, 0.8]], belt: [[2.2, 0.57], [1.0, 0.85], [0.92, 0.88], [-2.08, 0.93], [-2.2, 0.78]],
-    roofW: [[2.2, 0.5], [2.0, 0.72], [1.0, 0.78], [0.92, 0.76], [0.22, 0.62], [-1.72, 0.63], [-2.08, 0.72], [-2.2, 0.55]], side: [[0.22, -0.28], [-0.36, -1.0], [-1.09, -1.7]], rear: [-1.72, -2.08], seams: [0.96, -0.32, -1.045] }),
+  kombi: carTpl({ ...SEDAN, top: [[2.25, 0.66], [2.18, 0.75], [2.0, 0.83], [1.0, 0.96], [0.9, 0.99], [0.15, 1.4], [-0.3, 1.46], [-1.75, 1.43], [-2.12, 1.02], [-2.18, 0.95], [-2.25, 0.85]], belt: [[2.25, 0.63], [1.0, 0.93], [0.9, 0.955], [-2.12, 1.0], [-2.25, 0.82]],
+    roofW: [[2.25, 0.5], [2.0, 0.74], [1.0, 0.8], [0.9, 0.78], [0.15, 0.6], [-1.75, 0.61], [-2.12, 0.72], [-2.25, 0.56]], side: [[0.66, -0.3], [-0.38, -1.05], [-1.13, -1.72]], rear: [-1.75, -2.12] }),
   van: carTpl({ top: [[2.8, 0.75], [2.7, 0.96], [2.1, 1.16], [2.0, 1.2], [1.35, 2.1], [1.1, 2.38], [0.85, 2.45], [-2.72, 2.45], [-2.8, 2.3]], belt: [[2.8, 0.72], [2.0, 1.17], [1.9, 1.25], [-2.8, 1.25]],
     half: [[2.8, 0.8], [2.65, 0.95], [2.2, 1.0], [-2.7, 1.0], [-2.8, 0.94]], roofW: [[2.8, 0.7], [2.0, 0.9], [1.35, 0.84], [0.85, 0.86], [-2.8, 0.86]], base: [[2.8, 0.42], [2.6, 0.3], [-2.65, 0.32], [-2.8, 0.42]],
     wheels: [1.82, -1.85], R: 0.45, axle: 0.36, side: [[1.3, 0.62]], wind: [2.0, 1.35], rear: [-9, -9.1], seams: [1.95, 0.55, -0.2], band: [2.6, -2.7] }),
@@ -69,14 +79,18 @@ Object.assign(TPL, {
 
 
 // ---------- Bildtafel: Schmutz, Schilder, Pflanzen, Lichtflecken (8 × 8 Felder zu 256 Pixeln) ----------
-const TILES = ['stain', 'drips', 'crack', 'mold', 'smear', 'trail', 'paper', 'papers', 'leaves', 'cobweb', 'scratch', 'hazard', 'vent', 'grate', 'chain', 'ivy', 'grass', 'fern', 'shaft', 'patch', 'pane', 'chart', 'rubble', 'moss', 'rustst', 'wire', 'clock', 'picture', 'screen', 'leds', 'sA', 'sB', 'sC', 'sD', 'sK', 'sG', 'sBio', 'sSek', 'sDek', 'gr1', 'gr2', 'arrow', 'num', 'slime', 'flame', 'glassf', 'lit', 'halo', 'cross', 'tape', 'sBak', 'sApo', 'sCafe', 'sBuch', 'sQ', 'sHalt', 'crown', 'sHalle', 'sStr'];
+const TILES = ['stain', 'drips', 'crack', 'mold', 'smear', 'trail', 'paper', 'papers', 'leaves', 'cobweb', 'scratch', 'hazard', 'vent', 'grate', 'chain', 'ivy', 'grass', 'fern', 'shaft', 'patch', 'pane', 'chart', 'rubble', 'moss', 'rustst', 'wire', 'clock', 'picture', 'screen', 'leds', 'sA', 'sB', 'sC', 'sD', 'sK', 'sG', 'sBio', 'sSek', 'sDek', 'gr1', 'gr2', 'arrow', 'num', 'slime', 'flame', 'glassf', 'lit', 'halo', 'cross', 'tape', 'sBak', 'sApo', 'sCafe', 'sBuch', 'sQ', 'sHalt', 'crown', 'sHalle', 'sStr', 'plates', 'lamps'];
 const UV = {}; TILES.forEach((n, i) => { const p = 4 / 2048; UV[n] = [(i % 8) / 8 + p, 1 - (Math.floor(i / 8) + 1) / 8 + p, 1 / 8 - 2 * p, 1 / 8 - 2 * p]; });
+// Ausschnitte aus einer Kachel (Bildpunkte von links oben): vier Kennzeichen untereinander, Scheinwerfer und Rückleuchte je einmal und gespiegelt
+{ const part = (n, x, y, w, h, flip) => { const i = TILES.indexOf(n), u = (i % 8) / 8 + x / 2048, v = 1 - Math.floor(i / 8) / 8 - (y + h) / 2048; return flip ? [u + w / 2048, v, -w / 2048, h / 2048] : [u, v, w / 2048, h / 2048]; };
+  for (let k = 0; k < 4; k++) UV['plate' + k] = part('plates', 4, 4 + k * 62, 248, 53); UV.lampF = part('lamps', 4, 4, 248, 100); UV.lampFm = part('lamps', 4, 4, 248, 100, true); UV.lampR = part('lamps', 4, 132, 248, 100); UV.lampRm = part('lamps', 4, 132, 248, 100, true); }
 let ATLAS = null;
 function atlas() {
   if (ATLAS) return ATLAS;
   const cv = document.createElement('canvas'); cv.width = cv.height = 2048; const c = cv.getContext('2d'), R = rng(7741), r = (a, b) => a + R() * (b - a);
   const blob = (x, y, rad, col) => { const g = c.createRadialGradient(x, y, 0, x, y, rad); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x - rad, y - rad, rad * 2, rad * 2); };
   const streaks = (col, n = 10) => { for (let i = 0; i < n; i++) { const x = r(14, 236), w = r(3, 11), l = r(70, 236), g = c.createLinearGradient(0, 0, 0, l); g.addColorStop(0, col); g.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); c.fillStyle = g; c.fillRect(x, 4, w, l); } };
+  const box = (x, y, w, h, rad) => { c.beginPath(); c.moveTo(x + rad, y); c.arcTo(x + w, y, x + w, y + h, rad); c.arcTo(x + w, y + h, x, y + h, rad); c.arcTo(x, y + h, x, y, rad); c.arcTo(x, y, x + w, y, rad); c.closePath(); };
   const sign = (bg, fg, lines, o = {}) => {
     const y0 = o.tall ? 14 : 70, h = o.tall ? 228 : 116; c.fillStyle = bg; c.fillRect(8, y0, 240, h); c.strokeStyle = o.border || fg; c.lineWidth = 5; c.strokeRect(14, y0 + 6, 228, h - 12);
     c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; lines.forEach((t, i) => { c.font = `bold ${o.size || 36}px "Helvetica Neue", Arial, sans-serif`; c.fillText(t, 128, y0 + h * (i + 1) / (lines.length + 1), 212); });
@@ -133,6 +147,33 @@ function atlas() {
     sHalle() { sign('#2a2e32', '#e2ded2', ['STADTHALLE', 'AM SCHLOSS'], { size: 34, border: '#2a2e32' }); }, sStr() { sign('#1c3f8c', '#f0f0ea', ['Schlossplatz'], { size: 34, border: '#f0f0ea' }); },
     crown() { for (let i = 0; i < 170; i++) { const a = r(0, 6.283), dd = Math.pow(R(), 0.6) * 114, l = r(105, 240) | 0; c.save(); c.translate(128 + Math.cos(a) * dd, 128 + Math.sin(a) * dd * 0.92); c.rotate(r(0, 6.283)); c.fillStyle = `rgb(${l},${l},${l * 0.86 | 0})`; c.beginPath(); c.ellipse(0, 0, r(6, 10), r(10, 16), 0, 0, 6.29); c.fill(); c.strokeStyle = 'rgba(0,0,0,0.22)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -11); c.lineTo(0, 11); c.stroke(); c.restore(); } },
     glassf() { for (let i = 0; i < 40; i++) { const x = r(20, 236), y = r(20, 236), s = r(4, 14); c.fillStyle = `rgba(${r(150, 210) | 0},${r(190, 230) | 0},${r(180, 220) | 0},${r(0.35, 0.8)})`; c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s * r(0.3, 1), y + s * r(0.2, 1)); c.lineTo(x - s * r(0.3, 1), y + s * r(0.1, 0.8)); c.fill(); } },
+    // Deutsche Kennzeichen: Euro-Feld mit Sternenkranz und D, Kreiskürzel, Plaketten, Erkennungsnummer (alle Nummern erfunden)
+    plates() { const P = [['AB', 'KL 4172', '#2f8f4e'], ['AB', 'MZ 903', '#d98a1e'], ['MSP', 'RS 58', '#2a62b8'], ['AB', 'E 6610', '#c8b21e']];
+      P.forEach(([kr, nr, hu], k) => { const y = 4 + k * 62; c.fillStyle = '#0b0b0c'; box(4, y, 248, 53, 6); c.fill(); c.fillStyle = '#ecebe4'; box(6.5, y + 2.5, 243, 48, 4.5); c.fill();
+        c.save(); box(6.5, y + 2.5, 243, 48, 4.5); c.clip(); c.fillStyle = '#143c9e'; c.fillRect(6, y + 2, 25, 50); c.restore();
+        c.fillStyle = '#f2c81e'; for (let i = 0; i < 12; i++) { c.beginPath(); c.arc(18.5 + Math.cos(i * 0.5236) * 7, y + 17 + Math.sin(i * 0.5236) * 7, 1.15, 0, 6.29); c.fill(); }
+        c.fillStyle = '#f4f4f0'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 15px "Helvetica Neue", Arial, sans-serif'; c.fillText('D', 18.5, y + 40);
+        c.fillStyle = '#0e0e10'; c.textAlign = 'left'; c.font = 'bold 45px "DIN Condensed", "DIN Alternate", "Arial Narrow", "Helvetica Neue", Arial, sans-serif'; let x = 37; const wk = kr.length * 21; c.fillText(kr, x, y + 29, wk); x += wk + 5;
+        c.fillStyle = hu; c.beginPath(); c.arc(x + 7, y + 15.5, 6.6, 0, 6.29); c.fill(); c.fillStyle = 'rgba(0,0,0,0.35)'; c.beginPath(); c.arc(x + 7, y + 15.5, 2.6, 0, 6.29); c.fill();
+        c.fillStyle = '#c9c5b6'; c.beginPath(); c.arc(x + 7, y + 37, 7.2, 0, 6.29); c.fill(); c.strokeStyle = '#55524a'; c.lineWidth = 1; c.stroke(); c.fillStyle = '#3a5a8c'; c.fillRect(x + 3.5, y + 33.5, 7, 7); x += 19;
+        c.fillStyle = '#0e0e10'; c.fillText(nr, x, y + 29, 243 - x); for (let i = 0; i < 4; i++) blob(r(20, 240), y + r(8, 46), r(10, 26), 'rgba(60,46,30,0.2)'); for (const sx of [70, 190]) { c.fillStyle = '#8a8c8e'; c.beginPath(); c.arc(sx, y + 46.5, 1.6, 0, 6.29); c.fill(); } }); },
+    // Scheinwerfer (oben) und Rückleuchte (unten), außen jeweils rechts: Gehäuse, Linse mit Chromring, Reflektor, Leuchtband, Blinker, Glanz der Abdeckscheibe
+    lamps() { const disc = (x, y, rad, g0, stops) => { const g = c.createRadialGradient(g0[0], g0[1], 0, x, y, rad); stops.forEach(([t, col]) => g.addColorStop(t, col)); c.fillStyle = g; c.beginPath(); c.arc(x, y, rad, 0, 6.29); c.fill(); };
+      c.save(); c.translate(4, 4); const shape = () => { c.beginPath(); c.moveTo(4, 36); c.lineTo(58, 10); c.lineTo(232, 4); c.quadraticCurveTo(245, 5, 245, 18); c.lineTo(240, 82); c.quadraticCurveTo(238, 96, 224, 96); c.lineTo(22, 92); c.quadraticCurveTo(4, 90, 4, 74); c.closePath(); };
+      shape(); let g = c.createLinearGradient(0, 0, 0, 100); g.addColorStop(0, '#3a3e43'); g.addColorStop(1, '#0a0b0c'); c.fillStyle = g; c.fill(); c.save(); shape(); c.clip();
+      blob(150, 36, 130, 'rgba(206,216,224,0.6)'); disc(98, 50, 34, [98, 50], [[0, '#8a9299'], [0.8, '#aeb6bc'], [0.9, '#f2f5f7'], [1, '#5a6268']]); disc(98, 50, 27, [90, 41], [[0, '#ffffff'], [0.22, '#d4e8f4'], [0.62, '#5c7c94'], [1, '#111b22']]);
+      c.fillStyle = 'rgba(255,255,255,0.75)'; c.beginPath(); c.ellipse(88, 38, 8, 4.5, -0.6, 0, 6.29); c.fill();
+      disc(178, 46, 30, [178, 46], [[0, '#8a9299'], [0.82, '#b4bcc2'], [0.92, '#f2f5f7'], [1, '#5a6268']]); disc(178, 46, 24, [172, 40], [[0, '#ffffff'], [0.3, '#d2d9de'], [1, '#56606a']]);
+      for (let i = 0; i < 18; i++) { c.strokeStyle = i % 2 ? 'rgba(255,255,255,0.4)' : 'rgba(20,26,32,0.28)'; c.lineWidth = 1.4; c.beginPath(); c.moveTo(178 + Math.cos(i * 0.349) * 6, 46 + Math.sin(i * 0.349) * 6); c.lineTo(178 + Math.cos(i * 0.349) * 23, 46 + Math.sin(i * 0.349) * 23); c.stroke(); }
+      disc(178, 46, 6, [176, 44], [[0, '#ffffff'], [1, '#9aa6b0']]); c.shadowColor = '#d8efff'; c.shadowBlur = 7; c.fillStyle = '#f6fcff'; box(24, 79, 196, 8, 4); c.fill(); c.shadowBlur = 0;
+      c.fillStyle = '#e28c16'; box(216, 18, 22, 52, 6); c.fill(); c.fillStyle = 'rgba(60,30,0,0.3)'; for (let y = 22; y < 68; y += 5) c.fillRect(216, y, 22, 1.5);
+      g = c.createLinearGradient(40, 0, 150, 100); g.addColorStop(0.3, 'rgba(255,255,255,0)'); g.addColorStop(0.47, 'rgba(255,255,255,0.3)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 248, 100); c.restore();
+      shape(); c.strokeStyle = '#a4acb2'; c.lineWidth = 2.5; c.stroke(); c.restore();
+      c.save(); c.translate(4, 132); const shr = () => { box(3, 4, 242, 92, 16); }; shr(); g = c.createLinearGradient(0, 0, 0, 100); g.addColorStop(0, '#c21a10'); g.addColorStop(0.55, '#8c0a06'); g.addColorStop(1, '#4a0403'); c.fillStyle = g; c.fill(); c.save(); shr(); c.clip();
+      c.fillStyle = 'rgba(30,0,0,0.35)'; for (let y = 6; y < 96; y += 4) c.fillRect(0, y, 248, 1.2); c.shadowColor = '#ff4a30'; c.shadowBlur = 8; c.strokeStyle = '#ff6048'; c.lineWidth = 5; box(96, 16, 138, 68, 14); c.stroke(); box(116, 32, 98, 36, 9); c.stroke(); c.shadowBlur = 0;
+      c.fillStyle = '#e6e2d6'; box(14, 16, 66, 30, 6); c.fill(); c.fillStyle = '#e08a18'; box(14, 54, 66, 30, 6); c.fill(); c.fillStyle = 'rgba(0,0,0,0.22)'; for (let x = 16; x < 80; x += 5) c.fillRect(x, 16, 1.5, 68);
+      g = c.createLinearGradient(60, 0, 170, 100); g.addColorStop(0.3, 'rgba(255,255,255,0)'); g.addColorStop(0.46, 'rgba(255,255,255,0.28)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, 248, 100); c.restore();
+      shr(); c.strokeStyle = '#2a0403'; c.lineWidth = 2.5; c.stroke(); c.restore(); },
   };
   TILES.forEach((n, i) => { c.save(); c.translate((i % 8) * 256, Math.floor(i / 8) * 256); c.beginPath(); c.rect(0, 0, 256, 256); c.clip(); D[n](); c.restore(); });
   ATLAS = new THREE.CanvasTexture(cv); ATLAS.colorSpace = THREE.SRGBColorSpace; ATLAS.anisotropy = 4; return ATLAS;
@@ -140,6 +181,12 @@ function atlas() {
 
 // ---------- Werkstoffe ----------
 let MATS = null;
+// Metallic-Flocken: winzige, zufällig gekippte Plättchen als Normalenbild (aus der Ferne mittelt es sich zu glattem Lack)
+function flakes() { const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), im = c.createImageData(n, n), R = rng(5519);
+  for (let i = 0; i < n * n; i++) { const a = R() * 6.283, t = R() < 0.3 ? R() * 0.9 : R() * 0.3; im.data[i * 4] = 128 + Math.cos(a) * t * 127; im.data[i * 4 + 1] = 128 + Math.sin(a) * t * 127; im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255; }
+  c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
+// Umgebungsaufnahme des Levels für Lack und Scheiben der Fahrzeuge (null: wieder das allgemeine Umgebungslicht)
+export function carEnv(tex, k = 1) { const M = mats(); for (const [n, f] of [['car', 1], ['lack', 1], ['cglass', 1.5]]) { M[n].envMap = tex; M[n].envMapIntensity = k * f; M[n].needsUpdate = true; } }
 function mats() {
   if (MATS) return MATS;
   const A = atlas(), V = { vertexColors: true }, std = (o) => new THREE.MeshStandardMaterial({ ...V, ...o }), bas = (o) => new THREE.MeshBasicMaterial({ ...V, ...o });
@@ -149,19 +196,22 @@ function mats() {
     glass: std({ transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0.1, envMapIntensity: 2.5, depthWrite: false }), liquid: bas({ transparent: true, opacity: 0.4, depthWrite: false }),
     water: std({ roughness: 0.04, metalness: 0.3, transparent: true, opacity: 0.85, envMapIntensity: 3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     wood: mat('wood', V), rust: mat('rust', { ...V, metalness: 0.6 }), cloth: mat('cloth', V), stone: mat('stone', V), concrete: mat('concrete', V), bark: mat('bark', V), ground: mat('ground', V),
-    pane: std({ roughness: 0.05, metalness: 0.4, envMapIntensity: 1.15 }), car: new THREE.MeshPhysicalMaterial({ ...V, roughness: 0.42, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 1.25 }), leaf: std({ map: A, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.82 }),
+    pane: std({ roughness: 0.05, metalness: 0.4, envMapIntensity: 1.15 }), car: new THREE.MeshPhysicalMaterial({ ...V, roughness: 0.38, metalness: 0.6, clearcoat: 1, clearcoatRoughness: 0.035, side: THREE.DoubleSide, normalMap: flakes(), normalScale: new THREE.Vector2(0.55, 0.55) }), // Metallic-Lack: raue Flockenschicht unter glattem Klarlack
+    lack: new THREE.MeshPhysicalMaterial({ ...V, roughness: 0.5, metalness: 0.02, clearcoat: 1, clearcoatRoughness: 0.03, side: THREE.DoubleSide }), // Uni-Lack
+    leaf: std({ map: A, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.82 }),
     decal: std({ map: A, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.9 }),
     cut: std({ map: A, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
     add: addM(), addA: addM(), addB: addM(), addC: addM(), glow: bas({}),
+    cglass: std({ transparent: true, opacity: 0.8, roughness: 0.02, metalness: 0, depthWrite: false }), char: std({ roughness: 0.95, side: THREE.DoubleSide }), // Autoscheiben (getönt, durchsichtig) und verkohltes Blech
   };
   // Gras wiegt sich im Wind: die Halme werden oben seitlich ausgelenkt, jeder Büschel mit eigener Phase
   const g = MATS.grass = std({ map: A, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.95 }); g.userData.t = { value: 0 };
   g.onBeforeCompile = (sh) => { sh.uniforms.uT = g.userData.t; sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n float gw = instanceMatrix[3].x * 0.9 + instanceMatrix[3].z * 1.3; transformed.x += position.y * (0.1 * sin(uT * 1.6 + gw) + 0.04 * sin(uT * 4.3 + gw * 2.0)); transformed.z += position.y * 0.05 * sin(uT * 1.1 + gw * 0.7);\n#endif'); };
   // Werkstoffe der Stadt erst anlegen, wenn sie gebraucht werden (Fotomaterialien, sonst berechnet)
-  for (const k of ['sandstone', 'facade', 'roof', 'slate', 'planks', 'platanus', 'lawn']) Object.defineProperty(MATS, k, { configurable: true, get() { const v = mat(k, V); Object.defineProperty(MATS, k, { value: v }); return v; } });
+  for (const k of ['sandstone', 'facade', 'roof', 'slate', 'planks', 'platanus', 'lawn', 'sheet', 'shutter', 'brick', 'asphalt']) Object.defineProperty(MATS, k, { configurable: true, get() { const v = mat(k, V); Object.defineProperty(MATS, k, { value: v }); return v; } });
   return MATS;
 }
-const NOSHADOW = new Set(['decal', 'add', 'addA', 'addB', 'addC', 'glow', 'glass', 'liquid', 'water', 'cut']);
+const NOSHADOW = new Set(['decal', 'add', 'addA', 'addB', 'addC', 'glow', 'glass', 'cglass', 'liquid', 'water', 'cut']);
 
 export function dress(L) {
   const T = L.theme, H = L.H, S = CELL, th = L.def.theme, R = rng(L.def.id.length * 7919 + L.def.id.charCodeAt(0) * 131 + L.w), q = G.q, low = q.name === 'low', M = mats();
@@ -194,12 +244,15 @@ export function dress(L) {
   const d = (tile, w, h, x, y, col = 0xffffff, rz = 0, z = 0.008, key = 'decal') => put(key, TPL.quad, w, h, 1, x, y, z, col, 0, 0, rz, UV[tile]);   // an der Wand
   const f = (tile, w, h, x, z, col = 0xffffff, a = 0, y = 0.012, key = 'decal') => put(key, TPL.quad, w, h, 1, x, y, z, col, -Math.PI / 2, 0, a, UV[tile]); // auf dem Boden
   const ce = (tile, w, h, x, z, col = 0xffffff, a = 0) => put('decal', TPL.quad, w, h, 1, x, H - 0.012, z, col, Math.PI / 2, 0, a, UV[tile]);                // unter der Decke
-  const slot = (x, z, a) => { SLOT.makeRotationY(a).setPosition(x, 0, z); CH = Math.floor(x / 15) + ',' + Math.floor(z / 15); SHADE = rr(0.82, 1.08); };
+  const CS = L.def.id === 'works' ? 30 : 15; // Kantenlänge der Ausstattungsblöcke: auf dem weitläufigen Werksgelände größer, das spart dort zwei Drittel der Zeichenaufrufe
+  const slot = (x, z, a) => { SLOT.makeRotationY(a).setPosition(x, 0, z); CH = Math.floor(x / CS) + ',' + Math.floor(z / CS); SHADE = rr(0.82, 1.08); };
   let curCar = null, depth = 0; // das Fahrzeug, das gerade gebaut wird: seine Kollisionskörper gehören zu ihm
   const sub = (x, z, a, fn) => { const keep = SLOT.clone(); O.position.set(x, 0, z); O.rotation.set(0, a, 0); O.scale.set(1, 1, 1); O.updateMatrix(); SLOT.multiply(O.matrix); depth++; fn(); depth--; if (!depth) curCar = null; SLOT.copy(keep); };
   const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(SLOT), wdir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(SLOT);
   // Gescanntes Modell an eine Stelle des Feldes setzen; liefert false, wenn die Datei fehlt
-  const scan = (name, x, y, z, o = {}) => { const m = prop(name, o); if (!m) return false; m.rotation.y = o.rot !== undefined ? o.rot : rr(0, 6.283); if (o.tilt) m.rotation.z = o.tilt; m.position.set(x, y, z); m.updateMatrix(); m.applyMatrix4(SLOT); root.add(m); return true; };
+  // Gescannte Kleinteile auf dem Werksgelände blockweise sammeln: jenseits von 85 m werden sie nicht gezeichnet (dort sind sie nur noch wenige Bildpunkte groß)
+  const scanG = new Map(), scanHome = (m) => { if (CS === 15) return root; const a = Math.floor(m.position.x / 30), bb = Math.floor(m.position.z / 30), k = a + ',' + bb; let g = scanG.get(k); if (!g) { g = new THREE.Group(); g.userData = { x: a * 30 + 15, z: bb * 30 + 15 }; scanG.set(k, g); root.add(g); } return g; };
+  const scan = (name, x, y, z, o = {}) => { const m = prop(name, o); if (!m) return false; m.rotation.y = o.rot !== undefined ? o.rot : rr(0, 6.283); if (o.tilt) m.rotation.z = o.tilt; m.position.set(x, y, z); m.updateMatrix(); m.applyMatrix4(SLOT); scanHome(m).add(m); return true; };
   // Drehung, mit der die lange Seite eines Scans an der Wand entlangläuft, und Höhe seiner Oberkante bei gegebener Breite
   const lng = (name) => { const S = propSize(name); return S && S.z > S.x ? Math.PI / 2 : 0; }, topW = (name, w) => { const S = propSize(name); return S ? S.y * w / Math.max(S.x, S.z) : 0; };
   const solid = (x, z, r, h = 1, kind = 'table') => { const p = world(x, 0, z), P = { kind, x: p.x, z: p.z, r, h, solid: true }; if (curCar) P.car = curCar; L.props.push(P); };
@@ -301,13 +354,25 @@ export function dress(L) {
   const halo = (key, x, y, z, col, sz = 0.9) => { for (let i = 0; i < 2; i++) put(key, TPL.quad, sz, sz, 1, x, y, z, col, 0, i * 1.5708, 0, UV.halo); };
   const DAY = !!T.day, DUSK = !!T.dusk, LITP = DAY ? 0 : DUSK ? 0.3 : 0.14, C2 = new THREE.Color(), lin = (r, g, bb) => C2.setRGB(r, g, bb).getHex(), dim = (hex) => (DAY ? C2.setHex(hex).multiplyScalar(0.35).getHex() : hex);
   // Rad: Reifen mit runder Schulter, Felge mit sechs Speichen, Bremsscheibe und Nabe
-  const wheel = (x, z, r, burnt) => { const sx = Math.sign(x), rim = burnt ? 'matte' : 'steel', rc = burnt ? 0x1c1714 : 0xb4bac0;
-    put('matte', TPL.tyre, r, r, 0.56, x, r, z, burnt ? 0x100e0d : 0x0d0d0e, 0, Math.PI / 2, 0); put('matte', TPL.c16, r * 0.6, 0.15, r * 0.6, x, r, z, 0x1a1b1d, 0, 0, Math.PI / 2); put(rim, TPL.c16, r * 0.62, 0.02, r * 0.62, x - sx * 0.05, r, z, burnt ? 0x15110f : 0x6a6e72, 0, 0, Math.PI / 2);
-    for (let k = 0; k < 3; k++) b(rim, 0.03, r * 1.24, 0.06, x + sx * 0.075, r, z, rc, 0, k * Math.PI / 3); put(rim, TPL.c16, r * 0.64, 0.05, r * 0.64, x + sx * 0.06, r, z, rc, 0, 0, Math.PI / 2); put('matte', TPL.c16, r * 0.52, 0.06, r * 0.52, x + sx * 0.062, r, z, 0x161719, 0, 0, Math.PI / 2); put(rim, TPL.c8, r * 0.17, 0.2, r * 0.17, x, r, z, rc, 0, 0, Math.PI / 2); };
-  // Fahrzeug aus einer Schablone: Blech, Scheiben, Fugen, Flankenstreifen, Radkästen und Räder
-  const vehicle = (T, col, o = {}) => { const S = T.S, m = o.burnt ? 'matte' : 'car';
-    put(m, T.body, 1, 1, 1, 0, 0, 0, col); put(o.burnt ? 'matte' : 'pane', T.glass, 1, 1, 1, 0, 0, 0, o.burnt ? 0x040404 : 0x151b20); put('matte', T.trim, 1, 1, 1, 0, 0, 0, 0x08080a); put(o.band ? 'paint' : m, T.band, 1, 1, 1, 0, 0, 0, o.band || col);
-    for (const zc of S.wheels) { b('matte', 2 * S.wm - 0.14, S.R + 0.16, 2 * S.R - 0.03, 0, S.axle + 0.16, zc, 0x040404); for (const sx of [-1, 1]) wheel(sx * (S.wm - 0.125), zc, o.burnt ? S.axle * 0.8 : S.axle, o.burnt); }
+  const wheel = (x, z, r, burnt) => { const sx = Math.sign(x), rim = burnt ? 'matte' : 'steel', rc = burnt ? 0x1c1714 : 0xb8bec4;
+    put('matte', TPL.tyre2, r, 0.21, r, x, r, z, burnt ? 0x100e0d : 0x0c0c0d, 0, 0, Math.PI / 2); put('matte', TPL.c16, r * 0.64, 0.17, r * 0.64, x, r, z, 0x101112, 0, 0, Math.PI / 2); // Reifen, Felgenbett
+    put(rim, TPL.c16, r * 0.655, 0.02, r * 0.655, x + sx * 0.08, r, z, rc, 0, 0, Math.PI / 2); put('matte', TPL.c16, r * 0.57, 0.022, r * 0.57, x + sx * 0.083, r, z, 0x0e0f10, 0, 0, Math.PI / 2); // Felgenhorn, dahinter das dunkle Felgenbett
+    put(rim, TPL.c16, r * 0.44, 0.012, r * 0.44, x + sx * 0.05, r, z, burnt ? 0x15110f : 0x7a7e82, 0, 0, Math.PI / 2); // Bremsscheibe
+    for (let k = 0; k < 5; k++) { const a = k * 1.2566 + z, cy = Math.cos(a), cz = Math.sin(a); for (const d of [-0.035, 0.035]) b(rim, 0.028, r * 0.5, 0.03, x + sx * 0.09, r + cy * r * 0.33 - cz * d, z + cz * r * 0.33 + cy * d, rc, 0, a); } // fünf Doppelspeichen
+    put(rim, TPL.c8, r * 0.16, 0.06, r * 0.16, x + sx * 0.088, r, z, rc, 0, 0, Math.PI / 2); };
+  // Fahrzeug aus einer Schablone: Blech, Scheiben, Fugen, Flankenstreifen, Radkästen mit Radlaufkante, Räder und ein Innenraum, den man durch die Scheiben sieht
+  const vehicle = (T, col, o = {}) => { const S = T.S, m = o.burnt ? 'char' : o.solid ? 'lack' : 'car';
+    put(m, T.body, 1, 1, 1, 0, 0, 0, col); if (!o.burnt) put('cglass', T.glass, 1, 1, 1, 0, 0, 0, 0x121a1e); put('matte', T.trim, 1, 1, 1, 0, 0, 0, 0x08080a); put(o.band ? 'paint' : m, T.band, 1, 1, 1, 0, 0, 0, o.band || col);
+    for (const zc of S.wheels) { b('matte', 2 * S.wm - 0.14, S.R + 0.16, 2 * S.R - 0.03, 0, S.axle + 0.16, zc, 0x040404); for (const sx of [-1, 1]) { wheel(sx * (S.wm - 0.125), zc, o.burnt ? S.axle * 0.8 : S.axle, o.burnt);
+        for (let a = 0; a < 8; a++) { const t = (a + 0.5) * Math.PI / 8; b(m, 0.03, 0.04, S.R * 0.41, sx * (S.wm * 0.985 + 0.004), S.axle + (S.R + 0.012) * Math.sin(t), zc + (S.R + 0.012) * Math.cos(t), col, 0, Math.PI / 2 - t); } } } // Radlaufkante
+    // Innenraum: Boden, Türverkleidungen, Armaturenbrett mit Lenkrad, Sitze mit Kopfstützen, Dachhimmel
+    const van = S.rear[0] < -8, zF = S.wind[0] - 0.04, zR = van ? S.side[S.side.length - 1][1] - 0.12 : S.rear[1] + 0.05, zm = (zF + zR) / 2, len = zF - zR, A = S.at(zm), yF = S.at(zF).yb, sy = A.yb - 0.4, ic = o.burnt ? 0x070606 : 0x0d0d0f, sm = o.burnt ? 'matte' : 'cloth', sc = o.burnt ? 0x0a0807 : pk([0x1c1d20, 0x28241f, 0x3c382f, 0x17191c, 0x4c453a]);
+    b('matte', 2 * A.wm - 0.16, sy - 0.37, len, 0, (sy + 0.23) / 2, zm, ic); for (const sx of [-1, 1]) b('matte', 0.05, yF - 0.33, len, sx * (A.wm * 0.945 - 0.07), (yF + 0.27) / 2, zm, o.burnt ? 0x0a0908 : 0x141517);
+    b('matte', 2 * A.wm * 0.9 - 0.12, 0.24, 0.42, 0, yF - 0.11, zF - 0.19, o.burnt ? 0x080707 : 0x101113); c('matte', 0.022, 0.3, 0.36, yF - 0.01, zF - 0.42, 0x0a0a0b, 'z', 6); put('matte', TPL.tyre, 0.185, 0.185, 0.185, 0.36, yF + 0.05, zF - 0.56, 0x09090a, -0.42, 0, 0);
+    const zs1 = zF - 0.98; for (const sx of [-1, 1]) { b(sm, 0.5, 0.14, 0.5, sx * 0.37, sy, zs1, sc); b(sm, 0.48, 0.56, 0.11, sx * 0.37, sy + 0.33, zs1 - 0.3, sc, 0, -0.2); b(sm, 0.25, 0.17, 0.09, sx * 0.37, sy + 0.7, zs1 - 0.39, sc); }
+    if (len > 2) { const zs2 = zs1 - 0.8; b(sm, 1.32, 0.14, 0.48, 0, sy, zs2, sc); b(sm, 1.32, 0.5, 0.11, 0, sy + 0.3, zs2 - 0.28, sc, 0, -0.26); for (const sx of [-1, 1]) b(sm, 0.24, 0.15, 0.09, sx * 0.4, sy + 0.6, zs2 - 0.36, sc); }
+    if (van) b('matte', 2 * A.wm - 0.2, A.yt - 0.55, 0.05, 0, (A.yt + 0.35) / 2, zR + 0.03, ic); // Trennwand hinter dem Fahrerhaus
+    const h0 = S.wind[1] - 0.05, h1 = van ? zR : S.rear[0] + 0.05, Ah = S.at((h0 + h1) / 2); b('matte', 2 * Ah.wt - 0.06, 0.03, h0 - h1, 0, Ah.yt - 0.05, (h0 + h1) / 2, o.burnt ? 0x080707 : 0x34353a);
     // für Schüsse: die Karosserie selbst wird getroffen (Einschusslöcher sitzen auf dem Blech), und das Fahrzeug hält nur begrenzt viel aus
     const rg = T.rg || (T.rg = [T.body, T.glass].map(o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; })); // Dreiecke der Karosserie und der Scheiben, nur zum Treffen
     const c0 = world(0, 0, 0); curCar = { kind: 'car', M: SLOT.clone(), rg, x: c0.x, z: c0.z, hp: o.burnt ? 0 : 420, hp0: 420, burn: !!o.burnt, blown: !!o.burnt, st: 0 }; L.cars.push(curCar); }; // ausgebrannte Wracks gehen nicht mehr hoch
@@ -455,21 +520,31 @@ export function dress(L) {
     C() { sub(rr(-0.3, 0.3), rr(-0.3, 0.3), rr(0, 6.28), () => {
       const police = chance(0.45), kombi = police ? chance(0.6) : chance(0.5), col = police ? 0xb9bdc2 : pk([0x16223c, 0x5e1410, 0x232527, 0x8e8e88, 0x183226, 0xa9a59b, 0x33251a, 0x0e0e10, 0x6c7378]), T0 = kombi ? TPL.kombi : TPL.sedan, zr = -2.2;
       vehicle(T0, col, { band: police ? 0x1a44a0 : 0 });
-      // Bug: Scheinwerfer, Kühlergrill, Lufteinlass, Kennzeichen
-      for (const sx of [-1, 1]) { b('pane', 0.3, 0.1, 0.1, sx * 0.5, 0.635, 2.13, 0xd4dde2, sx * 0.42); b('steel', 0.1, 0.06, 0.08, sx * 0.44, 0.635, 2.155, 0xf0f4f6, sx * 0.3); b('paint', 0.16, 0.035, 0.05, sx * 0.62, 0.56, 2.1, 0xc8780c, sx * 0.75); }
-      b('matte', 0.62, 0.085, 0.03, 0, 0.555, 2.2, 0x09090a); for (let i = 0; i < 3; i++) b('steel', 0.6, 0.008, 0.035, 0, 0.535 + i * 0.022, 2.202, 0x8a9096); b('matte', 0.86, 0.07, 0.03, 0, 0.375, 2.2, 0x09090a); b('paint', 0.46, 0.1, 0.012, 0, 0.455, 2.207, 0xe6e6de); b('paint', 0.04, 0.1, 0.014, -0.21, 0.455, 2.208, 0x1a3a9a);
-      // Heck: Rückleuchten, Kennzeichen, Stoßfängereinsatz, Auspuff
-      for (const sx of [-1, 1]) { b('paint', 0.3, 0.11, 0.1, sx * 0.5, 0.74, zr + 0.06, 0x7c0a06, sx * -0.4); b('paint', 0.1, 0.05, 0.1, sx * 0.4, 0.74, zr + 0.045, 0xb8b0a4, sx * -0.3); }
-      b('paint', 0.46, 0.1, 0.012, 0, 0.6, zr - 0.007, 0xe6e6de); b('paint', 0.04, 0.1, 0.014, 0.21, 0.6, zr - 0.008, 0x1a3a9a); b('matte', 0.9, 0.07, 0.03, 0, 0.42, zr, 0x09090a); c('steel', 0.03, 0.12, -0.45, 0.3, zr + 0.02, 0x70767a, 'z', 6);
-      // Spiegel, Türgriffe, Scheibenwischer
-      for (const sx of [-1, 1]) { s('car', 0.1, 0.065, 0.055, sx * 0.93, 0.97, 0.78, col); b('matte', 0.07, 0.02, 0.03, sx * 0.87, 0.94, 0.8, 0x0a0a0b); for (const pz of [0.02, -1.0]) b('steel', 0.02, 0.022, 0.13, sx * 0.876, 0.82, pz, 0x9aa0a6); b('matte', 0.36, 0.012, 0.012, sx * 0.2 - 0.1, 0.925, 0.93, 0x060607, 0.12); }
-      if (police) { b('paint', 0.98, 0.035, 0.26, 0, 1.445, -0.2, 0x202328); b('pane', 0.44, 0.075, 0.2, -0.26, 1.495, -0.2, 0x1a3cc8); b('pane', 0.44, 0.075, 0.2, 0.26, 1.495, -0.2, 0x1a3cc8); b('paint', 0.07, 0.075, 0.2, 0, 1.495, -0.2, 0xd8dcdf); halo('addA', -0.34, 1.54, -0.2, dim(0x2a5cff), 1.5); halo('addB', 0.34, 1.54, -0.2, dim(0x2a5cff), 1.5); if (!DAY) put('addA', TPL.quad, 5, 5, 1, 0, 0.02, 0, 0x0c1c50, -Math.PI / 2, 0, 0, UV.halo); }
-      if (chance(0.45)) { b('car', 0.045, 0.6, 0.98, 0.88 + 0.36, 0.56, 0.42, col, 0.85); b('pane', 0.03, 0.42, 0.9, 0.88 + 0.36, 1.1, 0.42, 0x151b20, 0.85); f('trail', 2.2, 0.8, 1.6, 0.4, 0xffffff, rr(0, 0.5)); } if (chance(0.5)) f('glassf', 1.8, 1.8, rr(-1, 1), rr(-1, 1), 0xffffff, rr(0, 6));
+      const zf = T0.S.zf, zb = T0.S.zr, yh = 0.6, yt2 = kombi ? 0.9 : 0.93;
+      // Bug: Scheinwerfer als gezeichnete Einsätze unter einer Abdeckscheibe, um die Ecke gezogen; Kühlergrill mit Chromspange, Lufteinlass, Nebelleuchten, Kennzeichen im Halter
+      const lampe = (uv, w, h, x, y, z, ry) => { put('decal', TPL.quad, w, h, 1, x, y, z, 0xffffff, 0, ry, 0, uv); }, np = ri(4), np2 = np; // vorn und hinten dasselbe Kennzeichen
+      for (const sx of [-1, 1]) { b('matte', 0.35, 0.145, 0.03, sx * 0.47, yh, zf - 0.006, 0x0a0b0c, sx * 0.1); lampe(sx > 0 ? UV.lampF : UV.lampFm, 0.34, 0.137, sx * 0.47, yh, zf + 0.012, sx * 0.1);
+        b('matte', 0.2, 0.09, 0.02, sx * 0.44, 0.4, zf + 0.002, 0x09090a); c('steel', 0.032, 0.02, sx * 0.47, 0.4, zf + 0.01, 0xcfd6da, 'z'); }
+      b('matte', 0.56, 0.105, 0.02, 0, yh, zf + 0.004, 0x070708); for (let i = 0; i < 4; i++) b('matte', 0.54, 0.006, 0.02, 0, yh - 0.04 + i * 0.027, zf + 0.012, 0x1c1d1f); c('steel', 0.034, 0.012, 0, yh, zf + 0.018, 0xc4cace, 'z'); c('matte', 0.022, 0.014, 0, yh, zf + 0.018, 0x15181c, 'z'); b('steel', 0.56, 0.01, 0.02, 0, yh + 0.055, zf + 0.01, 0xb8bec4);
+      b('matte', 0.62, 0.09, 0.02, 0, 0.4, zf + 0.004, 0x070708); b('matte', 0.54, 0.13, 0.016, 0, 0.495, zf + 0.008, 0x0b0b0c); put('decal', TPL.quad, 0.52, 0.111, 1, 0, 0.495, zf + 0.018, 0xffffff, 0, 0, 0, UV['plate' + np]);
+      // Heck: breite Rückleuchten als gezeichnete Einsätze mit Stück um die Ecke, Kennzeichen in der Mulde, dunkler Stoßfängereinsatz, Rückstrahler, Auspuff, dritte Bremsleuchte
+      for (const sx of [-1, 1]) { b('matte', 0.35, 0.145, 0.03, sx * 0.47, yt2 - 0.12, zb + 0.006, 0x1a0403); lampe(sx > 0 ? UV.lampRm : UV.lampR, 0.34, 0.137, sx * 0.47, yt2 - 0.12, zb - 0.012, Math.PI);
+        b('paint', 0.03, 0.1, 0.12, sx * 0.672, yt2 - 0.12, zb + 0.062, 0x8e0c06, sx * -0.6); b('paint', 0.1, 0.03, 0.02, sx * 0.5, 0.47, zb - 0.004, 0x7a0a06); }
+      b('matte', 0.56, 0.14, 0.02, 0, 0.66, zb - 0.002, 0x0c0c0d); put('decal', TPL.quad, 0.52, 0.111, 1, 0, 0.66, zb - 0.014, 0xffffff, 0, Math.PI, 0, UV['plate' + np2]); b('matte', 0.84, 0.07, 0.02, 0, 0.41, zb - 0.002, 0x070708);
+      c('steel', 0.032, 0.14, -0.46, 0.3, zb + 0.03, 0x70767a, 'z', 6); c('matte', 0.026, 0.142, -0.46, 0.3, zb + 0.03, 0x060606, 'z', 6);
+      // Außenspiegel auf Fuß, Türgriffe, Scheibenwischer, Tankklappe, Dachantenne
+      for (const sx of [-1, 1]) { b('matte', 0.1, 0.03, 0.05, sx * 0.88, 1.0, 0.74, 0x0a0a0b); b('car', 0.15, 0.095, 0.065, sx * 0.965, 1.03, 0.74, col, sx * 0.12); b('pane', 0.13, 0.075, 0.01, sx * 0.965, 1.03, 0.705, 0x8a9aa4, sx * 0.12);
+        for (const pz of [-0.16, -0.9]) { b('car', 0.022, 0.03, 0.16, sx * 0.888, 0.875, pz, col); b('matte', 0.012, 0.012, 0.11, sx * 0.884, 0.862, pz, 0x060607); }
+        b('matte', 0.4, 0.012, 0.014, sx * 0.21 - 0.12, 0.985, 0.9, 0x060607, 0.1); b('matte', 0.03, 0.02, 0.1, sx * 0.21 - 0.3, 0.975, 0.95, 0x060607); }
+      c('matte', 0.07, 0.006, -0.9, 0.82, -1.62, 0x0a0a0b, 'x'); b('matte', 0.035, 0.04, 0.15, 0, kombi ? 1.455 : 1.44, kombi ? -1.45 : -0.82, 0x0a0a0b, 0, 0.22);
+      if (!kombi) b('paint', 0.3, 0.02, 0.02, 0, 1.3, -1.06, 0x5a0806); else { b('paint', 0.3, 0.02, 0.03, 0, 1.4, -1.79, 0x5a0806); b('matte', 0.3, 0.012, 0.014, 0.1, 1.08, -2.07, 0x060607, 0.05, -0.85); }
+      if (police) { b('paint', 0.98, 0.035, 0.26, 0, 1.485, -0.2, 0x202328); b('pane', 0.44, 0.075, 0.2, -0.26, 1.535, -0.2, 0x1a3cc8); b('pane', 0.44, 0.075, 0.2, 0.26, 1.535, -0.2, 0x1a3cc8); b('paint', 0.07, 0.075, 0.2, 0, 1.535, -0.2, 0xd8dcdf); halo('addA', -0.34, 1.58, -0.2, dim(0x2a5cff), 1.5); halo('addB', 0.34, 1.58, -0.2, dim(0x2a5cff), 1.5); if (!DAY) put('addA', TPL.quad, 5, 5, 1, 0, 0.02, 0, 0x0c1c50, -Math.PI / 2, 0, 0, UV.halo); }
+      if (chance(0.45)) { b('car', 0.045, 0.62, 1.0, 0.9 + 0.37, 0.63, 0.5, col, 0.85); b('matte', 0.03, 0.56, 0.94, 0.9 + 0.355, 0.63, 0.49, 0x141517, 0.85); b('cglass', 0.02, 0.4, 0.9, 0.9 + 0.37, 1.15, 0.5, 0x1a262c, 0.85); b('matte', 0.035, 0.03, 0.95, 0.9 + 0.37, 1.36, 0.5, 0x08080a, 0.85); f('trail', 2.2, 0.8, 1.6, 0.4, 0xffffff, rr(0, 0.5)); } if (chance(0.5)) f('glassf', 1.8, 1.8, rr(-1, 1), rr(-1, 1), 0xffffff, rr(0, 6));
       for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.45); }); },
     V() { sub(0, 0, rr(0, 6.28), () => { const w = 2.0, col = 0xd6d4ca, zr = -2.8;
-      vehicle(TPL.van, col, { band: 0xb01c10 });
-      for (const sx of [-1, 1]) { b('pane', 0.3, 0.15, 0.1, sx * 0.66, 0.9, 2.74, 0xd4dde2, sx * 0.3); b('steel', 0.1, 0.08, 0.08, sx * 0.6, 0.9, 2.765, 0xf0f4f6, sx * 0.25); b('paint', 0.12, 0.05, 0.05, sx * 0.8, 0.78, 2.7, 0xc8780c, sx * 0.6); s('car', 0.11, 0.14, 0.07, sx * 1.1, 1.5, 1.62, col); b('matte', 0.1, 0.03, 0.04, sx * 1.0, 1.42, 1.64, 0x0a0a0b); b('steel', 0.02, 0.025, 0.14, sx * 0.995, 1.12, 1.0, 0x9aa0a6); }
-      b('matte', 0.9, 0.16, 0.03, 0, 0.92, 2.8, 0x09090a); b('matte', 1.3, 0.1, 0.03, 0, 0.56, 2.8, 0x09090a); b('paint', 0.46, 0.1, 0.012, 0, 0.7, 2.807, 0xe6e6de); b('paint', 0.04, 0.1, 0.014, -0.21, 0.7, 2.808, 0x1a3a9a);
+      vehicle(TPL.van, col, { band: 0xb01c10, solid: true });
+      for (const sx of [-1, 1]) { b('matte', 0.37, 0.16, 0.03, sx * 0.6, 0.9, 2.8, 0x0a0b0c, sx * 0.1); put('decal', TPL.quad, 0.36, 0.15, 1, sx * 0.6, 0.9, 2.818, 0xffffff, 0, sx * 0.1, 0, sx > 0 ? UV.lampF : UV.lampFm); s('car', 0.11, 0.14, 0.07, sx * 1.1, 1.5, 1.62, col); b('matte', 0.1, 0.03, 0.04, sx * 1.0, 1.42, 1.64, 0x0a0a0b); b('steel', 0.02, 0.025, 0.14, sx * 0.995, 1.12, 1.0, 0x9aa0a6); }
+      b('matte', 0.9, 0.16, 0.03, 0, 0.92, 2.8, 0x09090a); b('matte', 1.3, 0.1, 0.03, 0, 0.56, 2.8, 0x09090a); b('matte', 0.54, 0.13, 0.016, 0, 0.7, 2.806, 0x0b0b0c); put('decal', TPL.quad, 0.52, 0.111, 1, 0, 0.7, 2.816, 0xffffff, 0, 0, 0, UV.plate2);
       b('paint', 1.2, 0.035, 0.3, 0, 2.48, 1.0, 0x202328); b('pane', 0.52, 0.09, 0.24, -0.32, 2.54, 1.0, 0x1a3cc8); b('pane', 0.52, 0.09, 0.24, 0.32, 2.54, 1.0, 0x1a3cc8); halo('addA', -0.4, 2.6, 1.0, dim(0x2a5cff), 1.7); halo('addB', 0.4, 2.6, 1.0, dim(0x2a5cff), 1.7); if (!DAY) put('addB', TPL.quad, 6, 6, 1, 0, 0.02, 0, 0x0c1c50, -Math.PI / 2, 0, 0, UV.halo);
       for (const sx of [-1, 1]) put('decal', TPL.quad, 0.9, 0.9, 1, sx * (w / 2 + 0.012), 1.85, -0.9, 0xffffff, 0, sx * 1.5708, 0, UV.cross);
       // offenes Heck mit Trage
@@ -479,6 +554,47 @@ export function dress(L) {
     W() { sub(0, 0, rr(0, 6.28), () => { vehicle(TPL.sedan, 0x14100e, { burnt: true }); b('rust', 1.5, 0.02, 1.2, 0, 0.9, 1.5, 0x6a5a50, 0, 0.14); f('stain', 6, 6, 0, 0, 0x101010); f('stain', 4, 4, 0.5, 0.3, 0x000000); f('glassf', 2.6, 2.6, 0, 1.4, 0xffffff);
       for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.3); const p = world(0, 1.0, 0.6); lampAt(new THREE.Vector3(p.x, 1.6, p.z), 0xff7a2a, 55, true); const sps = []; for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), color: i < 2 ? 0xffd070 : 0xff5a10, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); const o = world(rr(-0.5, 0.5), rr(0.7, 1.2), rr(-0.3, 1.5)); sp.position.copy(o); root.add(sp); sps.push({ sp, y: o.y, ph: rr(0, 6), k: rr(0.7, 1.3) }); } fires.push({ p, sps, t: 0, s: 0 }); }); },
     K() { sub(0, 0, rr(-0.35, 0.35) + (chance(0.25) ? 1.5708 : 0), () => { b('concrete', 2.7, 0.42, 0.62, 0, 0.21, 0, 0xb4b2a8); b('concrete', 2.7, 0.5, 0.26, 0, 0.66, 0, 0xb4b2a8); for (const sz of [-1, 1]) put('cut', TPL.quad, 2.7, 0.22, 1, 0, 0.72, sz * 0.136, 0xffffff, 0, sz > 0 ? 0 : Math.PI, 0, UV.tape); c('paint', 0.07, 0.16, 1.0, 0.99, 0, 0xb8960f, 'y', 6); halo('addA', 1.0, 1.02, 0, 0xff9a10, 0.7); for (const px of [-0.9, 0, 0.9]) solid(px, 0, 0.45, 0.95); }); },
+    // ----- Werksgelände (Kapitel 6) -----
+    i() { sub(rr(-0.15, 0.15), rr(-0.15, 0.15), pk([0, 1.5708]) + rr(-0.05, 0.05), () => { // Rohrstapel: Gussrohre auf Kanthölzern
+      const col = pk([0x5a2a20, 0x5a2a20, 0x242628, 0x3c4044]), rad = pk([0.055, 0.075, 0.1]), n0 = Math.max(4, Math.floor(1.2 / (2 * rad))), Lr = 2.7; let y = 0.1 + rad, top = 0;
+      for (const x of [-0.95, 0, 0.95]) b('wood', 0.1, 0.1, 1.36, x, 0.05, 0, 0x7a6648);
+      for (let ly = 0, n = n0; ly < 5 && n > 2; ly++, n--, y += rad * 1.74) { for (let k = 0; k < n; k++) { const z = (k - (n - 1) / 2) * 2 * rad, dx = rr(-0.05, 0.05); c('paint', rad, Lr, dx, y, z, col, 'x'); for (const e of [-1, 1]) c('matte', rad * 0.82, 0.012, dx + e * Lr / 2, y, z, 0x0a0a0a, 'x'); } top = y + rad; }
+      for (const x of [-0.9, 0, 0.9]) solid(x, 0, 0.62, top); }); },
+    j() { sub(rr(-0.2, 0.2), rr(-0.2, 0.2), pk([0, 1.5708]) + rr(-0.08, 0.08), () => { // Gitterboxen mit Gussteilen, gestapelt
+      const box = (x, y, z) => { const fc = 0x70767c, w = 1.24, d = 0.84, h = 0.97;
+        for (const sx of [-1, 1]) for (const sz of [-1, 1]) b('steel', 0.045, h, 0.045, x + sx * w / 2, y + h / 2, z + sz * d / 2, fc);
+        for (const yy of [0.14, h]) { for (const sz of [-1, 1]) b('steel', w, 0.04, 0.04, x, y + yy, z + sz * d / 2, fc); for (const sx of [-1, 1]) b('steel', 0.04, 0.04, d, x + sx * w / 2, y + yy, z, fc); }
+        for (const yy of [0.35, 0.56, 0.77]) { for (const sz of [-1, 1]) b('steel', w, 0.012, 0.012, x, y + yy, z + sz * d / 2, fc); for (const sx of [-1, 1]) b('steel', 0.012, 0.012, d, x + sx * w / 2, y + yy, z, fc); }
+        for (let k = 0; k < 5; k++) for (const sz of [-1, 1]) b('steel', 0.012, h - 0.14, 0.012, x - w / 2 + (k + 1) * w / 6, y + 0.14 + (h - 0.14) / 2, z + sz * d / 2, fc);
+        b('wood', w - 0.06, 0.03, d - 0.06, x, y + 0.15, z, 0x6a5840);
+        const fill = rr(0.25, 0.75), fcol = pk([0x4a4e54, 0x6a3428, 0x5a6066, 0x34363a]); b('matte', w - 0.1, fill, d - 0.1, x, y + 0.16 + fill / 2, z, fcol);
+        for (let k = 0; k < 4; k++) c('paint', rr(0.05, 0.09), rr(0.2, 0.45), x + rr(-0.4, 0.4), y + 0.2 + fill, z + rr(-0.25, 0.25), fcol, pk(['x', 'z']), 6); };
+      const cols = chance(0.6) ? [-0.66, 0.66] : [0]; let top = 0;
+      for (const x of cols) { const n = 1 + ri(3); for (let k = 0; k < n; k++) box(x, k * 0.99, 0); top = Math.max(top, n * 0.99); }
+      for (const x of cols) solid(x, 0, 0.62, top); }); },
+    k() { sub(rr(-0.2, 0.2), rr(-0.2, 0.2), rr(0, 6.28), () => { // Absetzmulde, halb voll mit Schrott
+      const col = pk([0x9a4a18, 0x1e4670, 0x5a5e58, 0x7a3a20]);
+      b('paint', 2.0, 1.2, 1.75, 0, 0.68, 0, col); for (const e of [-1, 1]) b('paint', 0.9, 1.3, 1.75, e * 1.25, 0.72, 0, col, 0, 0, -e * 0.5);
+      for (const sz of [-1, 1]) { b('steel', 2.9, 0.06, 0.08, 0, 1.3, sz * 0.88, 0x3a3a3a); for (const x of [-0.6, 0, 0.6]) b('paint', 0.08, 1.1, 0.05, x, 0.72, sz * 0.89, col); for (const e of [-1, 1]) c('steel', 0.045, 0.16, e * 0.8, 1.02, sz * 0.95, 0x2a2a2a, 'z', 6); }
+      b('rust', 2.6, 0.04, 1.6, 0, 1.2, 0, 0x6a5444); for (let n = 0; n < 9; n++) b('rust', rr(0.2, 0.8), rr(0.04, 0.2), rr(0.1, 0.5), rr(-1.1, 1.1), 1.25 + rr(0, 0.18), rr(-0.6, 0.6), pk([0x9a6a4c, 0x7a6a5c, 0xa87a50, 0x5c5c60]), rr(0, 3), rr(-0.4, 0.4), rr(-0.4, 0.4));
+      for (const x of [-1.05, 0, 1.05]) solid(x, 0, 0.92, 1.35); }); },
+    u() { sub(rr(-0.2, 0.2), rr(-0.2, 0.2), rr(0, 6.28), () => { // Schrotthaufen
+      const cols = [0x9a6a4c, 0x7a6a5c, 0xa87a50, 0x5c5c60, 0xb0825a]; s('rust', 1.9, 0.95, 1.6, 0, 0.05, 0, 0x6a5444);
+      for (let n = 0; n < 38; n++) { const ro = Math.pow(rr(0, 1), 0.7) * 1.9, a = rr(0, 6.283), hm = 1.25 * (1 - ro / 2.1), x = Math.cos(a) * ro, z = Math.sin(a) * ro * 0.85;
+        if (n % 3) b('rust', rr(0.25, 0.95), rr(0.03, 0.22), rr(0.15, 0.6), x, hm * rr(0.7, 1.05) + 0.05, z, pk(cols), rr(0, 3), rr(-0.6, 0.6), rr(-0.6, 0.6)); else c('rust', rr(0.05, 0.14), rr(0.5, 1.3), x, hm * rr(0.7, 1.05) + 0.08, z, pk(cols), pk(['x', 'z']), 6); }
+      solid(0, 0, 1.45, 1.1); solid(0.9, 0, 0.8, 0.6); solid(-0.9, 0, 0.8, 0.6); }); },
+    v() { sub(rr(-0.2, 0.2), rr(-0.2, 0.2), pk([0, 1.5708]) + rr(-0.1, 0.1), () => { // Paletten mit verpackter Ware
+      const cols = chance(0.55) ? [-0.68, 0.68] : [0]; let top = 0;
+      for (const x of cols) { let y = 0; const n = 1 + ri(2); for (let k = 0; k < n; k++) { for (const z of [-0.33, 0, 0.33]) { b('wood', 1.2, 0.022, 0.14, x, y + 0.13, z, 0x8a7458); b('wood', 1.2, 0.022, 0.1, x, y + 0.011, z, 0x7a664c); } for (const xx of [-0.52, 0, 0.52]) b('wood', 0.14, 0.09, 0.8, x + xx, y + 0.07, 0, 0x6a5840);
+          const h = rr(0.55, 1.05), wrap = chance(0.5); b(wrap ? 'paint' : 'matte', 1.14, h, 0.76, x, y + 0.145 + h / 2, 0, wrap ? pk([0xc8ccd0, 0xb8bcc0, 0x2a2c30]) : pk([0x8a6a48, 0x7a5c3c, 0x94744e])); if (!wrap) for (const yy of [0.33, 0.66]) b('matte', 1.15, 0.012, 0.77, x, y + 0.145 + h * yy, 0, 0x5a4630); y += 0.145 + h; } top = Math.max(top, y); }
+      for (const x of cols) solid(x, 0, 0.6, top); }); },
+    d() { sub(rr(-0.12, 0.12), rr(-0.12, 0.12), pk([0, 1.5708]) + rr(-0.05, 0.05), () => { // Formkästen: rostige Stahlrahmen, hoch gestapelt
+      let top = 0; for (const x of [-0.6, 0.6]) { const n = 2 + ri(4), w = 1.08, dd = rr(0.9, 1.3), fh = pk([0.24, 0.3, 0.36]); let y = 0.08; for (const z of [-0.3, 0.3]) b('wood', w, 0.08, 0.1, x, 0.04, z, 0x5a4a38);
+        for (let k = 0; k < n; k++) { const col = pk([0x9a6a50, 0x8a5a44, 0xa87858, 0x6e5244]), ox = x + rr(-0.03, 0.03);
+          for (const sz of [-1, 1]) b('rust', w, fh, 0.05, ox, y + fh / 2, sz * (dd / 2 - 0.025), col); for (const sx of [-1, 1]) { b('rust', 0.05, fh, dd, ox + sx * (w / 2 - 0.025), y + fh / 2, 0, col); for (const sz of [-1, 1]) b('rust', 0.1, 0.06, 0.1, ox + sx * (w / 2 + 0.03), y + fh - 0.05, sz * (dd / 2 - 0.2), col); }
+          y += fh + 0.01; }
+        b('matte', w - 0.1, 0.02, dd - 0.1, x, y - 0.12, 0, 0x2a211c); top = Math.max(top, y); }
+      for (const x of [-0.6, 0.6]) solid(x, 0, 0.62, top); }); },
     G() { sub(0, 0, pk([0, 1.5708, 3.1416]) + rr(-0.15, 0.15), () => { const ca = pk([0x8a1c14, 0x1c4a34, 0x1c2e56]); b('wood', 2.5, 0.05, 1.05, 0, 0.86, 0, 0x7a6448); for (const [px, pz] of [[-1.2, -0.48], [1.2, -0.48], [-1.2, 0.48], [1.2, 0.48]]) c('wood', 0.03, 2.35, px, 1.175, pz, 0x6a5840, 'y', 6); b('wood', 2.5, 0.5, 0.03, 0, 0.5, 0.5, 0x6a5840);
       for (let i = 0; i < 8; i++) b('cloth', 0.33, 0.025, 1.7, -1.155 + i * 0.33, 2.42, 0.1, i % 2 ? ca : 0xc8c2b0, 0, 0.16); b('cloth', 2.64, 0.2, 0.02, 0, 2.2, 0.93, ca);
       for (let i = 0; i < 4; i++) { const px = -0.9 + i * 0.6, col = pk([0x8a1410, 0x9a5a10, 0x3a5a1c, 0x8a7a1c]); if (chance(0.25)) continue; b('wood', 0.5, 0.16, 0.36, px, 0.97, rr(-0.15, 0.15), 0x8a7458, rr(-0.2, 0.2)); for (let j = 0; j < 7; j++) s('paint', 0.05, 0.05, 0.05, px + rr(-0.18, 0.18), 1.08, rr(-0.14, 0.14), col); }
@@ -517,6 +633,7 @@ export function dress(L) {
 
   // ---------- Verteilung ----------
   const door = (cc, r) => 'DRU'.includes(L.ch(cc, r)), doorNear = (cc, r) => door(cc, r) || door(cc + 1, r) || door(cc - 1, r) || door(cc, r + 1) || door(cc, r - 1);
+  const WORKS = L.def.id === 'works';
   const LIST = {
     sanatorium: [[5, 'radiator'], [4, 'board'], [5, 'picture'], [2, 'clock'], [4, 'sink', 1], [3, 'extinguisher'], [4, 'cabinet'], [4, 'bench', 1], [3, 'wheelchair', 1], [3, 'ivstand', 1], [4, 'trolley', 1], [3, 'bodybag', 1], [5, 'window'], [4, 'conduit'], [3, 'screen', 1], [4, 'shelf', 1], [3, 'signS'], [2, 'poster'], [3, 'graffiti'], [3, 'bedframe', 1], [2, 'crutches'], [2, 'wetsign', 1], [3, 'steelshelf', 1], [3, 'desk', 1], [3, 'drawers', 1]],
     sewer: [[6, 'valve'], [5, 'outlet'], [6, 'cables'], [4, 'sacks', 1], [5, 'drum', 1], [4, 'pallet', 1], [3, 'ladder', 1], [3, 'signK'], [6, 'waterline'], [2, 'graffiti'], [2, 'conduit'], [3, 'generator', 1], [3, 'handtruck', 1], [2, 'cart', 1]],
@@ -565,6 +682,8 @@ export function dress(L) {
     // ----- Boden -----
     if (isDoor) continue;
     if (SP[ch] && (th === 'city' || ch === 'F')) { SP[ch](cc, r); continue; }
+    if (WORKS && plain && !dn) for (const [dx, dz] of [[0, -1], [0, 1], [-1, 0], [1, 0]]) { const ci = (r + dz) * L.w + cc + dx; if (L.ch(cc + dx, r + dz) !== '#' || !(L.gin[ci] || L.gE[ci]) || !chance(0.13)) continue; // steht an einer Halle
+      slot(x + dx * 0.55, z + dz * 0.55, Math.atan2(-dx, -dz)); I[pk(['pallet', 'pallet', 'pallet', 'drum', 'drum', 'sacks', 'boxes', 'gas', 'gas', 'generator', 'handtruck', 'cart', 'bin', 'weeds'])](); slot(x, z, 0); break; }
     if (water) { if (chance(0.3)) { const g = dyn(() => { if (chance(0.5)) b('wood', rr(0.6, 1.1), 0.05, 0.18, 0, 0, 0, 0x6a5840); else if (chance(0.5)) c('paint', 0.045, 0.24, 0, 0.01, 0, pk([0x1c4a2e, 0x5a3a1a]), 'x'); else c('rust', 0.3, 0.86, 0, 0.1, 0, 0x5a4a3a, 'x'); }); g.position.set(x + rr(-1, 1), 0.08, z + rr(-1, 1)); g.rotation.y = rr(0, 6); floaters.push({ g, ph: rr(0, 6) }); } if (chance(0.3)) drips.push({ p: world(rr(-1, 1), H - 0.03, rr(-1, 1)), fy: 0.08, T: rr(0.6, 2.4) }); continue; }
     const fx = () => rr(-1.1, 1.1);
     if (th === 'sanatorium') { if (chance(0.3)) f(pk(['papers', 'paper', 'papers']), rr(0.5, 1.1), rr(0.5, 1.1), fx(), fx(), 0xffffff, rr(0, 6)); if (chance(0.3)) f('stain', rr(1.2, 2.4), rr(1.2, 2.4), fx(), fx(), 0xffffff, rr(0, 6)); if (chance(0.14)) { const px = fx(), pz = fx(); f('rubble', 1.4, 1.4, px, pz, 0xffffff, rr(0, 6)); for (let i = 0; i < 5; i++) b('matte', rr(0.05, 0.16), rr(0.03, 0.07), rr(0.05, 0.14), px + rr(-0.4, 0.4), 0.02, pz + rr(-0.4, 0.4), 0xa8a290, rr(0, 3), rr(-0.3, 0.3)); } if (chance(0.06)) f('trail', 2.4, 0.8, fx(), fx(), 0xffffff, rr(0, 6)); }
@@ -580,7 +699,9 @@ export function dress(L) {
   // Markierungen und abgetretener Boden vor Türen; unter freiem Himmel bekommt jedes Tor einen Sturz, sonst klafft darüber eine Lücke in der Mauer
   for (const D of L.doors) { slot(D.x, D.z, D.alongX ? 0 : Math.PI / 2);
     if (!T.ceil) { SHADE = 1; const top = 3.4, sch = th === 'city' && (L.ch(D.c - 1, D.r) === '%' || L.ch(D.c, D.r - 1) === '%');
-      if (th === 'city') { bw('facade', S, 1.0, S + 2 * SK + 0.1, 0, top + 0.5, 0, STONE); for (let y = top + 1; y < H - 0.1; y += 3.5) b(sch ? 'sandstone' : 'facade', S, Math.min(3.5, H - y), S, 0, y + Math.min(3.5, H - y) / 2, 0, 0xffffff); for (const a of [0, Math.PI]) sub(0, 0, a, () => sub(0, S / 2, 0, () => { cityWall(sch, D.c, D.r, D.alongX, 0, true); if (sch) portal(); })); }
+      if (L.def.id === 'works') { // Werkstor im Zaun: zwei Stahlpfosten, Querholm, Warnleuchte
+        for (const sx of [-1, 1]) b('steel', 0.22, 4.1, 0.22, sx * (S / 2 + 0.11), 2.05, 0, 0x4a4f54); b('steel', S + 0.44, 0.2, 0.2, 0, 4.0, 0, 0x4a4f54); b('paint', 1.3, 0.34, 0.05, 0, 3.7, 0.13, 0xd8d4c4); b('paint', 1.3, 0.34, 0.05, 0, 3.7, -0.13, 0xd8d4c4); }
+      else if (th === 'city') { bw('facade', S, 1.0, S + 2 * SK + 0.1, 0, top + 0.5, 0, STONE); for (let y = top + 1; y < H - 0.1; y += 3.5) b(sch ? 'sandstone' : 'facade', S, Math.min(3.5, H - y), S, 0, y + Math.min(3.5, H - y) / 2, 0, 0xffffff); for (const a of [0, Math.PI]) sub(0, 0, a, () => sub(0, S / 2, 0, () => { cityWall(sch, D.c, D.r, D.alongX, 0, true); if (sch) portal(); })); }
       else b('stone', S, H - top, S * 0.8, 0, (H + top) / 2, 0, 0xa8a8a0); } for (const sgn of [-1, 1]) { if (th === 'lab') f('hazard', 2.7, 0.3, 0, sgn * 0.52); else f('stain', 2.4, 1.3, 0, sgn * 0.8, 0xffffff, rr(0, 0.4)); } if (th === 'sanatorium' && chance(0.4)) f('trail', 2.2, 0.7, rr(-0.3, 0.3), 0, 0xffffff, 1.57 + rr(-0.2, 0.2)); }
   // Gräber: Kerzen, Schaufel, Erdhügel; Krähen sitzen auf den Steinen
   if (th === 'forest') for (const p of L.props.slice()) {
@@ -593,7 +714,7 @@ export function dress(L) {
   // Jede Wandfläche der Vermessung wird in Fensterachsen geteilt; nahe Wände bekommen Laibungen, ferne flache Fenster. Dächer und Giebel sind die echten Flächen.
   const geoCity = () => {
     const lit = () => (!DAY && chance(LITP) ? pk([0xb08a58, 0x9a7848, 0xb89a68]) : 0), curt = () => (chance(0.45) ? pk([0xd8d4c8, 0xc8c2b0, 0xb8b0a0, 0xa89a8a]) : 0);
-    const coarse = (x, z) => (Math.floor(x / 45) * 3 + 1) + ',' + (Math.floor(z / 45) * 3 + 1); // Häuser in 45-m-Blöcken sammeln: weniger Zeichenaufrufe
+    const coarse = (x, z) => CS === 15 ? (Math.floor(x / 45) * 3 + 1) + ',' + (Math.floor(z / 45) * 3 + 1) : (Math.floor(x / 60) * 2) + ',' + (Math.floor(z / 60) * 2); // Häuser in 45-m-Blöcken sammeln: weniger Zeichenaufrufe
     const PAL = [0xe9e3d3, 0xe0d2a8, 0xdcbba2, 0xd3d5cf, 0xe8dcc0, 0xcfa890, 0xf0ece2, 0xd8c9a4, 0xe4d9c6], CLAD = [1.13, 1.1, 1.08];
     const poly = (key, f, col, tile = 3, up = false) => {
       const m = f.length / 3; if (m < 3) return; let nx = 0, ny = 0, nz = 0;
@@ -608,19 +729,52 @@ export function dress(L) {
         if ((ay * bz - az * by) * nx + (az * bx - ax * bz) * ny + (ax * by - ay * bx) * nz < 0) { const k = i1; i1 = i2; i2 = k; }
         for (const i of [i0, i1, i2]) { bt.p.push(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]); bt.n.push(nx, ny, nz); bt.u.push(pts[i].x / tile, pts[i].y / tile); bt.c.push(cr, cg, cb); } }
     };
+    // Werkshallen (Eisenwerk Laufach): Trapezblech oder Putz über Betonsockel, Lichtband unter der Traufe, Rolltore und Stahltüren;
+    // die alten Hallen sind aus Ziegel mit hohen Sprossenfenstern. Alles flach vor der vermessenen Wandfläche.
+    const SHEET = [[1.05, 1.05, 1.02], [0.98, 0.93, 0.82], [0.84, 0.9, 0.86], [0.8, 0.86, 0.94], [0.66, 0.68, 0.7], [1.02, 1.0, 0.94]], GATE = [[0.55, 0.6, 0.66], [0.3, 0.42, 0.56], [0.62, 0.62, 0.6], [0.28, 0.4, 0.3], [0.6, 0.3, 0.22]];
+    const worksWall = (bi, K, mx, mz, a, Lw, y0, he, fl, tint, hh2) => {
+      const hh = he - y0, sn = Math.sin(a), cs = Math.cos(a), wr = rng((bi * 613 + Math.round(mx * 7 + mz * 3)) | 0), brick = K === 'brick', near = fl === 2, far = fl === 0, Z = SK + 0.012;
+      SLOT.makeRotationY(a); SLOT.setPosition(mx - sn * SK, 0, mz - cs * SK); SHADE = 1;
+      if (y0 < 0.3) bw('concrete', Lw, 0.7, near ? 0.1 : 0.03, 0, y0 + 0.35, SK + (near ? 0.05 : 0.015), [0.62, 0.62, 0.6]);
+      if (near) { b('steel', Lw, 0.16, 0.26, 0, he + 0.02, SK + 0.1, 0x4c5156); for (const x of [-Lw / 2 + 0.25, Lw / 2 - 0.25]) if (Lw > 6) c('steel', 0.05, hh, x, y0 + hh / 2, SK + 0.07, 0x666a6e, 'y', 6); }
+      const nb = Math.max(1, Math.round(Lw / (far ? 6 : 3))), bwid = Lw / nb, gates = new Set(), gh = Math.min(4.2, hh - 0.7), band = wr() < (brick ? 0.9 : 0.62), doorAt = wr() < 0.5 ? Math.floor(wr() * nb) : -1;
+      if (y0 < 0.3 && Lw >= 7.5 && hh >= 4.2) for (let g = Math.floor(wr() * 4) + 1; g < nb - 1; g += 5 + Math.floor(wr() * 4)) if (wr() < 0.7) gates.add(g);
+      const gcol = GATE[Math.floor(wr() * GATE.length)], lamp = () => { const lt = lit(); if (lt) put('addC', TPL.quad, 0.5, 0.3, 1, 0, 0, 0, lt, 0, 0, 0, UV.lit); };
+      for (let j = 0; j < nb; j++) { const x = -Lw / 2 + (j + 0.5) * bwid;
+        if (gates.has(j)) { // Rolltor mit Stahlzarge und Anfahrschutz
+          const gw = Math.min(3.6, bwid * 1.15); b('shutter', gw, gh, 0.05, x, y0 + gh / 2, Z + 0.02, [gcol[0] * 1.5, gcol[1] * 1.5, gcol[2] * 1.5]);
+          if (near) { for (const sx of [-1, 1]) { b('steel', 0.14, gh + 0.14, 0.12, x + sx * (gw / 2 + 0.07), y0 + gh / 2 + 0.07, Z + 0.05, 0x3c4044); c('paint', 0.07, 0.9, x + sx * (gw / 2 + 0.3), y0 + 0.45, SK + 0.35, 0xd0a010, 'y', 8); } b('steel', gw + 0.28, 0.3, 0.2, x, y0 + gh + 0.15, Z + 0.08, 0x3c4044); }
+          const lt = lit(); if (lt) put('addC', TPL.quad, 0.7, 0.22, 1, x, y0 + gh + 0.55, Z + 0.06, lt, 0, 0, 0, UV.lit); continue; }
+        if (j === doorAt && !far && y0 < 0.3 && hh > 2.6) { b('paint', 1.06, 2.14, 0.05, x, y0 + 1.07, Z + 0.02, 0x4a5258); if (near) { b('steel', 1.2, 0.08, 0.1, x, y0 + 2.2, Z + 0.04, 0x33373a); b('steel', 0.1, 0.03, 0.06, x + 0.38, y0 + 1.05, Z + 0.07, 0x9a9ea2); } continue; }
+        if (!band) continue;
+        if (brick) { // hohes Sprossenfenster im Ziegel, darüber ein Sturz
+          const wh = Math.min(2.6, hh - 2.2), wy = y0 + 1.3 + wh / 2; if (wh < 1.1) continue; const lt = lit();
+          b('paint', 1.5, wh + 0.1, 0.03, x, wy, Z, 0x2c3136); b('pane', 1.36, wh - 0.04, 0.03, x, wy, Z + 0.012, 0x1a232b);
+          if (near) { for (const k of [-1, 1]) b('paint', 0.035, wh - 0.04, 0.02, x + k * 0.23, wy, Z + 0.032, 0x2c3136); for (let k = 1; k < 4; k++) b('paint', 1.36, 0.035, 0.02, x, wy - wh / 2 + (wh * k) / 4, Z + 0.032, 0x2c3136); bw('concrete', 1.7, 0.22, 0.08, x, wy + wh / 2 + 0.16, SK + 0.04, [0.7, 0.68, 0.64]); }
+          if (lt) put('addC', TPL.quad, 1.36, wh - 0.04, 1, x, wy, Z + 0.05, lt, 0, 0, 0, UV.lit);
+          if (hh > 8.5) { const y2 = wy + wh + 1.3; b('paint', 1.5, 1.5, 0.03, x, y2, Z, 0x2c3136); b('pane', 1.36, 1.36, 0.03, x, y2, Z + 0.012, 0x1a232b); }
+        } else if (hh >= 4.6) { // Lichtband unter der Traufe
+          const wh = hh > 9 ? 1.8 : 1.15, wy = he - 0.75 - wh / 2, lt = lit();
+          b('paint', bwid + 0.02, wh + 0.12, 0.03, x, wy, Z, 0x5a6066); b('pane', bwid - 0.1, wh, 0.03, x, wy, Z + 0.012, 0x24313a);
+          if (near) b('paint', 0.05, wh, 0.02, x, wy, Z + 0.032, 0x5a6066);
+          if (lt) put('addC', TPL.quad, bwid - 0.1, wh, 1, x, wy, Z + 0.05, lt, 0, 0, 0, UV.lit);
+        } else { const lt = lit(); b('paint', 1.3, 1.16, 0.03, x, y0 + 1.75, Z, 0xd8d8d2); b('pane', 1.18, 1.04, 0.03, x, y0 + 1.75, Z + 0.012, 0x1c262e); if (lt) put('addC', TPL.quad, 1.18, 1.04, 1, x, y0 + 1.75, Z + 0.05, lt, 0, 0, 0, UV.lit); }
+      }
+    };
     GD.b.forEach((B, bi) => {
       const hr = rng(bi * 977 + 131), h = []; for (let i = 0; i < 10; i++) h.push(hr());
       const f0 = B.f[0]; let cx = 0, cz = 0; for (let i = 0; i < f0.length; i += 2) { cx += f0[i]; cz += f0[i + 1]; } cx /= f0.length / 2; cz /= f0.length / 2;
-      const K = B.k, stoneB = K === 'hall' || K === 'wall' || (K === 'public' && h[0] < 0.35) || (K === 'church' && h[0] < 0.5), wkey = stoneB ? 'sandstone' : 'facade';
-      const tint = stoneB ? (K === 'hall' ? CLAD : [0.98, 0.96, 0.95]) : K === 'church' ? onPl([0xe6dfd0, 0xd9cdb8, 0xe9e3d6][bi % 3], 0.92) : K === 'public' ? onPl([0xe4dccb, 0xd9d0bd, 0xe9e5da][Math.floor(h[1] * 3)], 0.9) : K === 'house' ? onPl(PAL[Math.floor(h[7] * 9)], 0.9) : onPl(0xb9b3a5, 0.85);
+      const K = B.k, WK = K === 'works' || K === 'brick', stoneB = K === 'hall' || K === 'wall' || (K === 'public' && h[0] < 0.35) || (K === 'church' && h[0] < 0.5), wkey = K === 'brick' ? 'brick' : K === 'works' && h[4] < 0.7 ? 'sheet' : stoneB ? 'sandstone' : 'facade';
+      const tint = K === 'brick' ? [1.5 + h[5] * 0.3, 1.38 + h[5] * 0.25, 1.3 + h[5] * 0.2] : K === 'works' ? (wkey === 'sheet' ? SHEET[Math.floor(h[5] * SHEET.length)] : onPl([0xe2dfd6, 0xd6d2c4, 0xcfd3d2][Math.floor(h[5] * 3)], 0.9)) : stoneB ? (K === 'hall' ? CLAD : [0.98, 0.96, 0.95]) : K === 'church' ? onPl([0xe6dfd0, 0xd9cdb8, 0xe9e3d6][bi % 3], 0.92) : K === 'public' ? onPl([0xe4dccb, 0xd9d0bd, 0xe9e5da][Math.floor(h[1] * 3)], 0.9) : K === 'house' ? onPl(PAL[Math.floor(h[7] * 9)], 0.9) : onPl(0xb9b3a5, 0.85);
       const dark = [tint[0] * 0.6, tint[1] * 0.6, tint[2] * 0.6], fk = K !== 'house' || h[1] < 0.62 ? 1 : h[1] < 0.82 ? 0 : 2, frame = [onPl(0xe2ded2), STONE, onPl(0xb9b3a5)][stoneB ? 0 : fk], frameHex = stoneB || fk !== 1 ? 0xd6d2c6 : 0xa66551;
       const shut = K === 'house' && h[2] < 0.22 ? [[0.42, 0.62, 0.46], [0.9, 0.42, 0.36], [0.5, 0.6, 0.72], [0.8, 0.74, 0.6]][Math.floor(h[3] * 4)] : 0, stoneGF = K === 'house' && h[9] < 0.4;
       const slate = K === 'church' || (K === 'public' && h[2] < 0.35) || h[6] < 0.1, roofC = slate ? [0.5, 0.52, 0.58] : [[1, 1, 1], [0.88, 0.82, 0.8], [0.76, 0.68, 0.64]][Math.floor(h[6] * 3)], sh0 = K === 'house' ? 0.93 + h[8] * 0.12 : 1;
       slot(cx, cz, 0); CH = coarse(cx, cz); SHADE = sh0;
-      for (const r of B.r) { let lo = 1e9, hi = -1e9; for (let i = 1; i < r.length; i += 3) { lo = Math.min(lo, r[i]); hi = Math.max(hi, r[i]); } if (hi - lo < 0.2 || K === 'hall') poly(K === 'hall' ? 'steel' : 'matte', r, K === 'hall' ? 0x3a3f44 : 0x47484a, 3, true); else poly(slate ? 'slate' : 'roof', r, roofC, slate ? 2.4 : 3, true); }
+      const RC = B.rc || null; B.r.forEach((r, ri) => { if (RC && RC[ri]) { poly('matte', r, RC[ri], 3, true); return; } let lo = 1e9, hi = -1e9; for (let i = 1; i < r.length; i += 3) { lo = Math.min(lo, r[i]); hi = Math.max(hi, r[i]); } if (hi - lo < 0.2 || K === 'hall') poly(K === 'hall' ? 'steel' : 'matte', r, K === 'hall' ? 0x3a3f44 : 0x47484a, 3, true); else poly(slate ? 'slate' : 'roof', r, roofC, slate ? 2.4 : 3, true); });
       for (const p of B.p) poly(wkey, p, tint, stoneB ? 1.5 : 3);
       for (const [mx, mz, a, Lw, y0, he, fl0] of B.w) {
         const fl = low && fl0 === 2 ? 1 : fl0, hh = he - y0, sn = Math.sin(a), cs = Math.cos(a), x0 = mx - cs * Lw / 2, z0 = mz + sn * Lw / 2, x1 = mx + cs * Lw / 2, z1 = mz - sn * Lw / 2;
+        if (WK) { SHADE = sh0; poly(wkey, [x0, y0, z0, x1, y0, z1, x1, he, z1, x0, he, z0], tint, 3); if (hh >= 2.4 && (fl !== 0 || (Lw >= 9 && hh >= 5))) worksWall(bi, K, mx, mz, a, Lw, y0, he, fl, tint); continue; }
         SHADE = sh0; if (fl !== 2 || K === 'shed' || K === 'wall') poly(wkey, [x0, y0, z0, x1, y0, z1, x1, he, z1, x0, he, z0], tint, stoneB ? 1.5 : 3);
         if (fl === 0 || K === 'shed' || K === 'wall' || hh < 2.3) continue;
         const nb = Math.max(1, Math.round(Lw / 3)), bwid = Lw / nb, tall = K === 'church', gH = tall || hh < 6 ? hh : K === 'hall' ? 4.5 : 3.5, nU = gH < hh ? Math.max(1, Math.round((hh - gH) / 3.15)) : 0, sH = nU ? (hh - gH) / nU : 0;
@@ -662,11 +816,27 @@ export function dress(L) {
         bw('facade', S, 0.85, 0.5, 0, 0.425, z, [0.62, 0.62, 0.62]); bw('facade', S, 0.12, 0.62, 0, 0.06, z, [0.55, 0.55, 0.55]); for (const x of [-1.45, 0, 1.45]) c('steel', 0.03, 1.9, x, 1.8, z, 0x6a6e72, 'y', 6); for (const y of [0.95, 2.7]) b('steel', S, 0.04, 0.04, 0, y, z, 0x6a6e72);
         for (let i = 0; i < 12; i++) b('steel', 0.014, 1.75, 0.014, -1.38 + i * 0.25, 1.83, z, 0x74787c); for (let i = 0; i < 4; i++) b('steel', S, 0.012, 0.012, 0, 1.2 + i * 0.4, z, 0x74787c);
         if (chance(0.22)) d('sQ', 1.5, 1.5, 0, 1.9, 0xffffff, 0, z + 0.04); else if (chance(0.12)) d('sHalt', 1.4, 1.4, 0, 1.9, 0xffffff, 0, z + 0.04); } }
+    if (GD.road) { // Hauptstraße: glattes Asphaltband über der Mittellinie, Leitlinie und Randsteine
+      const RD = GD.road, hw = 3.6; SHADE = 1; let run = 0;
+      for (let i = 0; i < RD.length - 1; i++) { const [xa, za] = RD[i], [xb, zb] = RD[i + 1], len = Math.hypot(xb - xa, zb - za), ang = Math.atan2(-(zb - za), xb - xa), n = Math.ceil(len / 12);
+        for (let k = 0; k < n; k++) { const t = (k + 0.5) / n, x = xa + (xb - xa) * t, z = za + (zb - za) * t, sl = len / n; slot(x, z, ang); CH = coarse(x, z);
+          bw('asphalt', sl + 0.3, 0.05, hw * 2, 0, 0.012, 0, [0.62, 0.62, 0.64], 4);
+          for (const sz of [-1, 1]) { bw('concrete', sl + 0.3, 0.14, 0.16, 0, 0.07, sz * (hw + 0.08), [0.7, 0.7, 0.68]); b('matte', sl + 0.3, 0.012, 0.12, 0, 0.04, sz * (hw - 0.3), 0xa8a8a2); } }
+        for (let dsh = 4.5 - (run % 9); dsh < len; dsh += 9) { const t = dsh / len, x = xa + (xb - xa) * t, z = za + (zb - za) * t; slot(x, z, ang); CH = coarse(x, z); b('matte', 3, 0.012, 0.12, 0, 0.04, 0, 0xb4b4ae); } run += len; } }
+    if (L.def.id === 'works') { // Kranbahn über dem Formkastenlager (Lage und Maße aus dem Luftbild): Stützen, zwei Schienenträger, Querriegel, eine Kranbrücke mit Lastmagnet
+      const x0 = 83.2 * S, x1 = 88.1 * S, z0 = 45.1 * S, z1 = 52.3 * S, hy = 7.2, GR = 0x5e7466, zm = (z0 + z1) / 2, xm = (x0 + x1) / 2, span = x1 - x0; SHADE = 1;
+      for (const x of [x0, x1]) { slot(x, zm, 0); CH = coarse(x, zm); b('steel', 0.34, 0.5, z1 - z0 + 0.8, 0, hy, 0, GR); b('steel', 0.09, 0.07, z1 - z0 + 0.8, 0, hy + 0.28, 0, 0x2c2c2e);
+        for (const zc of [45.2, 47.9, 50.4, 52.2]) { slot(x, zc * S, 0); CH = coarse(x, zc * S); b('steel', 0.3, hy, 0.3, 0, hy / 2, 0, GR); b('concrete', 0.8, 0.45, 0.8, 0, 0.22, 0, 0x9a9a94); for (const e of [-1, 1]) b('steel', 0.07, 2.4, 0.07, 0, hy - 1.0, e * 0.72, GR, 0, e * 0.62, 0); solid(0, 0, 0.42, hy); } }
+      for (const zc of [45.2, 47.9, 50.4]) { slot(xm, zc * S, 0); CH = coarse(xm, zc * S); b('steel', span, 0.3, 0.22, 0, hy - 0.45, 0, GR); }
+      const zb = 46.6 * S, tx = span * 0.16; slot(xm, zb, 0); CH = coarse(xm, zb);
+      for (const dz of [-0.7, 0.7]) b('paint', span + 1.0, 0.7, 0.28, 0, hy + 0.66, dz, 0xb08a18); for (const e of [-1, 1]) b('paint', 0.5, 0.5, 2.2, e * span / 2, hy + 0.56, 0, 0x8a6c14);
+      b('paint', 1.5, 0.6, 1.7, tx, hy + 1.3, 0, GR); for (const dx of [-0.25, 0.25]) c('steel', 0.012, 3.4, tx + dx, hy - 0.7, 0, 0x1c1c1c, 'y', 6); c('steel', 0.62, 0.28, tx, hy - 2.54, 0, 0x3a3a3c); c('steel', 0.2, 0.3, tx, hy - 2.26, 0, 0x2a2a2a);
+    }
     // Boden jenseits des Rasters
     const W = L.w * S, D = L.h * S; dyn(() => { SHADE = 1; for (const [x, z, w, dd] of [[-200, D / 2, 400, D + 800], [W + 200, D / 2, 400, D + 800], [W / 2, -200, W, 400], [W / 2, D + 200, W, 400]]) poly('matte', [x - w / 2, -0.04, z - dd / 2, x - w / 2, -0.04, z + dd / 2, x + w / 2, -0.04, z + dd / 2, x + w / 2, -0.04, z - dd / 2], 0x5a5a56, 3, true); });
   };
   if (GD) geoCity();
-  meshes(BATCH, (bt) => { let g = chunks.get(bt.ch); if (!g) { g = new THREE.Group(); const [a, bb] = bt.ch.split(',').map(Number); g.userData = { x: a * 15 + 7.5, z: bb * 15 + 7.5 }; chunks.set(bt.ch, g); root.add(g); } return g; });
+  meshes(BATCH, (bt) => { let g = chunks.get(bt.ch); if (!g) { g = new THREE.Group(); const [a, bb] = bt.ch.split(',').map(Number); g.userData = { x: a * CS + CS / 2, z: bb * CS + CS / 2 }; chunks.set(bt.ch, g); root.add(g); } return g; });
 
   // ---------- Gras (Garten): viele Büschel als eine Instanzgruppe ----------
   if (th === 'forest') {
@@ -805,7 +975,7 @@ export function dress(L) {
     },
     update(dt) {
       const t = G.time, pl = G.player.pos;
-      cullT -= dt; if (cullT <= 0) { cullT = 0.3; for (const g of chunks.values()) g.visible = Math.hypot(g.userData.x - pl.x, g.userData.z - pl.z) < FAR; }
+      cullT -= dt; if (cullT <= 0) { cullT = 0.3; for (const g of chunks.values()) g.visible = Math.hypot(g.userData.x - pl.x, g.userData.z - pl.z) < FAR; for (const g of scanG.values()) g.visible = Math.hypot(g.userData.x - pl.x, g.userData.z - pl.z) < 85 + 21; }
       M.addA.color.setScalar(Math.sin(t * 6.5) > -0.3 ? 1 : 0.15); M.addB.color.setScalar(((Math.floor(t * 3.7) * 7919) % 7) > 1 ? 1 : 0.3); M.addC.color.setScalar(0.85 + 0.15 * Math.sin(t * 0.7) * Math.sin(t * 1.9));
       M.grass.userData.t.value = t; if (flies) { flies.material.uniforms.uT.value = t; flies.material.uniforms.uS.value = (G.renderSize || [0, G.renderer.domElement.height])[1]; }
       for (const o of sway) { o.g.rotation.x = Math.sin(t * o.w + o.ph) * o.a; o.g.rotation.z = Math.cos(t * o.w * 0.83 + o.ph) * o.a * 0.7; }

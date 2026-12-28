@@ -4,7 +4,7 @@ Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS
 
 ## Windows: herunterladen und starten
 
-**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 216 MB, Windows 10 und 11, 64 Bit)
+**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 220 MB, Windows 10 und 11, 64 Bit)
 
 1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
 2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.
@@ -29,11 +29,13 @@ Das Paket wurde unter Linux gebaut und automatisiert geprüft; unter Windows sel
 
 ---
 
-Fünf Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
+Sechs Kapitel, vier Schwierigkeitsgrade, sechs Waffen, fünf Gegnertypen samt Endgegner.
 Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise bei Tag, in der Abenddämmerung oder in einer Regennacht.
 Dort liegen vier Waffen: eine Schrotflinte wenige Schritte vom Start, Maschinenpistole und Sturmgewehr auf dem Weg über den Platz,
 eine zweite Schrotflinte vor dem Sanitätszelt. Jede steht unter einer Lichtsäule; eine Marke im Bild zeigt Richtung und Entfernung der nächsten, die noch fehlt.
 Danach geht es ins Sanatorium Kaltenbrunn: Ostflügel, Kanäle, Labor und Garten mit dem Endgegner.
+Kapitel 6 führt über das Gelände eines Eisenwerks in Laufach im Spessart: von der Hauptstraße durch den Werkshof, über den Bach und
+am Formkastenlager unter der Kranbahn vorbei zum Bahndamm. Auch hier ist die Tageszeit wählbar.
 
 Das Spiel ist in Webtechnik geschrieben (Three.js/WebGL, WebAudio) und läuft
 
@@ -144,7 +146,8 @@ Die genaue Belegung steht im Spiel unter *Steuerung*.
 windows/app/          Windows-Hülle (Electron): main.js öffnet das Fenster, preload.js verbindet Spiel und Hülle
 web/index.html        Oberfläche: Menüs, HUD, Touch-Bedienung
 web/js/main.js        Ablauf, Rendern, Nachbearbeitung (Bloom, Tonwerte, Filmkorn)
-web/js/levels.js      Die fünf Kapitel als Textkarten, Ziele, Notizen
+web/js/levels.js      Die sechs Kapitel als Textkarten, Ziele, Notizen
+web/js/laufachgeo.js  Kapitel 6: Raster, Bodenarten, Gebäude und Bäume des Werksgeländes in Laufach (erzeugt von tools/laufach.py)
 web/js/level.js       Baut aus einer Karte die Welt: Geometrie, Licht, Tageszeit und Himmel, Türen, Kollision, Wegfindung
 web/js/dressing.js    Ausstattung: Rohre, Möbel, Müll, Tiere; am Schlossplatz Fassaden mit Fensterlaibungen, Dächer, Türme, Graben, Fahrzeuge
 web/js/anatomy.js     Bewegungsgerüst und Ersatzkörper der Gegner, Wunden, Stümpfe, Durchschusslöcher
@@ -194,7 +197,7 @@ node tools/motion.mjs            Bewegungsprobe: Bildfolgen von Gang, Lauf, Tref
 node tools/guns.mjs              Waffen in Hüft- und Zielhaltung
 node tools/figures.mjs           Nahaufnahmen der Figuren: Durchschuss, Kopfschuss, abgetrennte Glieder, alle Typen
 node tools/model.mjs doctor      Eine Figur im Studiolicht (vorn, schräg, hinten, Gesicht)
-node tools/scenery.mjs 0 6       Ansichten eines Kapitels (0–4); TOD=day|dusk|night wählt am Schlossplatz die Tageszeit, Q=low|medium|high|ultra die Bildqualität
+node tools/scenery.mjs 0 6       Ansichten eines Kapitels (0–5); TOD=day|dusk|night wählt am Schlossplatz die Tageszeit, Q=low|medium|high|ultra die Bildqualität
 ```
 
 Die Modelle neu aufbereiten (lädt die Vorlagen von GitHub, braucht Python 3 mit Pillow und numpy):
@@ -267,10 +270,26 @@ Die Skripte brauchen Playwright mit Chromium.
   Fahrzeuge und Fundstücke stehen in `tools/geodaten-felder.json`.
   Auf dem Platz stehen 31 Befallene in Gruppen (dazu Hinterhalt und Schlosshof); im Freien bemerken sie den Spieler
   aus 26 m statt 17 m, und weiter als 95 m entfernte Schläfer werden nicht gezeichnet.
+- Das Werksgelände in Kapitel 6 steht an einem echten Ort (Laufach, Hauptstraße). Aus amtlichen Daten der Bayerischen
+  Vermessungsverwaltung (CC BY 4.0) stammen: Grundrisse, Wandhöhen und Dachformen von rund 440 Gebäuden (LoD2), dazu aus
+  den Luftbildern (DOP20) die Bodenart je Feld (Asphalt, Beton, Schotter, Gras), der Lauf des Bachs, die Farbe jeder
+  Dachfläche und rund 400 Baumstandorte. Lage und Maße der Kranbahn sind aus dem Luftbild abgegriffen.
+  Nicht aus den Daten stammen die Fassaden: Welche Halle Trapezblech trägt und welche Ziegel, wo Lichtbänder, Rolltore
+  und Türen sitzen, ist nach Dachfarbe und Gebäudeart geschätzt und je Wand ausgewürfelt. Fotos vom Boden aus lagen
+  nicht vor. Hof-Inventar (Rohrstapel, Gitterboxen, Mulden, Formkästen, Paletten), Zäune und Tore sind frei gesetzt,
+  das Gelände ist eingeebnet. Die Handlung ist erfunden; Firmenname und Firmenzeichen kommen im Spiel nicht vor.
+  `tools/laufach.py` erzeugt `web/js/laufachgeo.js`; Gegner, Fundstücke und Inventar stehen in `tools/laufach-felder.json`.
 - Die Fotomaterialien zeigen echte Oberflächen, stammen aber nicht vom Schloss selbst; der Sandstein ist eine
   umgefärbte Aufnahme. Ausstattungsteile (Möbel, Laternen) haben weiterhin berechnete Oberflächen.
 - Die Fahrzeuge sind im Code geformte Karosserien (Limousine, Kombi, Kastenwagen) ohne Vorbild einer Marke,
-  keine Modelle aus Dateien: aus der Nähe bleiben sie einfacher als die Gebäude.
+  keine Modelle aus Dateien. Ein frei verwendbares, realistisches Automodell war nicht zu finden (die freien
+  Modelle sind Spielzeugstil oder zeigen Markenfahrzeuge mit ungeklärten Rechten). Deshalb sind sie berechnet:
+  verrundete Karosserie mit Radlaufkanten, getönte durchsichtige Scheiben mit Innenraum (Sitze, Kopfstützen,
+  Armaturenbrett, Lenkrad), Räder mit Speichenfelge und Bremsscheibe, gezeichnete Scheinwerfer und Rückleuchten,
+  deutsche Kennzeichen mit erfundenen Nummern. Der Lack ist Metallic mit Flocken unter Klarlack; in Blech und
+  Scheiben spiegelt sich ein Rundumbild des Levels, das beim Laden einmal über einem Fahrzeug nahe dem Start
+  aufgenommen wird. Die Spiegelung ist also für alle Fahrzeuge dieselbe und folgt weder dem Standort des
+  einzelnen Wagens noch bewegten Dingen. Aus der Nähe bleiben die Fahrzeuge einfacher als ein gescanntes Modell.
 
 - Schulteransicht: Die Kamera steht rechts hinter der Figur und weicht Wänden, Decke und Boden aus; ganz an der
   Wand rückt sie so nah heran, dass die Figur ausgeblendet wird. Geschossen wird dorthin, wo das Fadenkreuz steht;

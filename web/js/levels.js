@@ -11,6 +11,7 @@
 //  Nur Ausstattung (dressing.js): C Auto   V Rettungswagen   W brennendes Wrack   K Betonsperre   G Marktstand   Z Sanitätszelt   F Brunnen   J Turm (im Mauerwerk)
 
 import { CITY_MAP, CITY_GEO } from './citygeo.js';
+import { LAUFACH_MAP, LAUFACH_GROUND, LAUFACH_GEO } from './laufachgeo.js';
 
 export const LEVELS = [
   {
@@ -147,6 +148,22 @@ export const LEVELS = [
     objectives: { start: 'Finde die Karte für das Kapellentor', 'key:x': 'Geh durch den Friedhof zur Kapelle', 'door:R': 'Töte Probandin Null', 'boss:dead': 'Verlasse die Kapelle durch das Osttor zum Landeplatz' },
     notes: [],
   },
+  {
+    // Werksgelände in Laufach: Raster, Gebäude, Bodenarten und Baumbestand stammen aus dem amtlichen 3D-Gebäudemodell und den amtlichen Luftbildern, siehe tools/laufach.py.
+    // Der Ort ist echt, die Geschichte erfunden: Das Werk ist nur Schauplatz, mit dem Ausbruch hat es nichts zu tun.
+    id: 'works', tod: true, theme: 'city', face: -Math.PI / 2, over: { door: 'rust', step: 'concrete' },
+    title: 'Eisenwerk', chapter: 'Kapitel 6', sub: 'Laufach im Spessart · Hauptstraße · Tag 2 des Ausbruchs',
+    brief: 'Der Hubschrauber kommt nicht weit. Über dem Spessart fällt die Treibstoffanzeige, und im Maintal brennt jeder Landeplatz. Der Pilot setzt dich auf der Hauptstraße von Laufach ab und dreht ab, solange er noch kann. Am Bahndamm hinter dem Eisenwerk wartet der letzte Evakuierungszug, und er wartet nicht lange. Die Straßen nach Süden sind gesperrt. Der einzige Weg führt mitten durch das Werk: durch das Haupttor in den Hof, über den Bach und am Schrottplatz entlang zu den Gleisen. Die Frühschicht ist nie nach Hause gegangen. Das Tor am Bach hat der Werkschutz verriegelt, und seine Torkarte liegt irgendwo im Hof.',
+    map: LAUFACH_MAP, ground: LAUFACH_GROUND, geo: LAUFACH_GEO,
+    groups: { 1: ['r', 'z', 'z', 'r', 'z', 'r'], 2: ['z', 'r', 'z', 'z'], 9: ['r', 'z', 'b'] },
+    triggers: { 'key:x': [1], 'door:R': [2, 9] },
+    objectives: { start: 'Finde die Torkarte des Werkschutzes im Werkshof', 'key:x': 'Öffne das Tor am Bach im Osten des Hofs', 'door:R': 'Folge dem Weg am Schrottplatz entlang zum Bahndamm' },
+    notes: [
+      { title: 'Pförtnerbuch, Haupttor', text: '05:40 Uhr. Frühschicht vollzählig eingetroffen. Drei Mann mit Fieber gemeldet, alle drei wollten trotzdem an den Ofen.\n\n07:15 Uhr. Die Polizei sperrt die Hauptstraße in beide Richtungen. Niemand darf hinaus. Im Radio heißt es, in Aschaffenburg sei es schlimmer.\n\n09:30 Uhr. Aus der Gießhalle kommt kein Lärm mehr. Ich habe dort angerufen. Es hat jemand abgenommen und nur geatmet.' },
+      { title: 'Zettel am Schlüsselkasten', text: 'An alle vom Werkschutz: Das Tor am Bach bleibt zu, bis die Bundeswehr da ist. Wer hinüber zum Schrottplatz muss, holt sich die rote Torkarte hier und bringt sie wieder zurück.\n\nDas Gewehr aus dem Wachlokal habe ich an die Hauptstraße mitgenommen. Die Schrotflinte liegt beim Pförtner. Geht nicht allein.' },
+      { title: 'Aushang der Evakuierungsleitung', text: 'Sammelstelle Laufach. Der letzte Zug Richtung Würzburg hält außerplanmäßig am Bahndamm südlich des Eisenwerks. Zugang nur über das Werksgelände: am Schrottplatz vorbei und die östliche Werksgasse hinunter.\n\nKeine Verletzten mit grauer Haut in den Zug lassen. Wer hustet, bleibt draußen. Es tut uns leid.' },
+    ],
+  },
 ];
 
-export const ENDING = 'Hinter der Kapelle setzt der Rettungshubschrauber auf dem Landeplatz auf. Jemand zieht dich an Bord, die Tür schlägt zu, der Wald fällt unter dir weg.\n\nÜber dem Spessart wird der Himmel grau. Unten im Maintal liegt Aschaffenburg, und über den Türmen von Schloss Johannisburg steht Rauch. Die Glocken der Altstadt läuten, und niemand zieht mehr an den Seilen. Deine Hände sind grau vom Ruß. Du hoffst, dass es Ruß ist.';
+export const ENDING = 'Am Bahndamm steht der Zug mit laufendem Diesel. Ein Soldat leuchtet dir in die Augen, auf die Hände, auf den Hals, dann winkt er dich durch. Die Tür schlägt zu, und die Hallen des Eisenwerks ziehen am Fenster vorbei.\n\nHinter Laufach steigt die Strecke in den Spessart. Im Westen, über dem Maintal, steht Rauch über den Türmen von Schloss Johannisburg. Im Wagen spricht niemand. Deine Hände sind grau vom Ruß. Du hoffst, dass es Ruß ist.';
