@@ -277,7 +277,9 @@ export function dress(L) {
   const CS = L.def.id === 'works' ? 30 : 15; // Kantenlänge der Ausstattungsblöcke: auf dem weitläufigen Werksgelände größer, das spart dort zwei Drittel der Zeichenaufrufe
   const slot = (x, z, a) => { SLOT.makeRotationY(a).setPosition(x, 0, z); CH = Math.floor(x / CS) + ',' + Math.floor(z / CS); SHADE = rr(0.82, 1.08); };
   let curCar = null, depth = 0; // das Fahrzeug, das gerade gebaut wird: seine Kollisionskörper gehören zu ihm
-  const sub = (x, z, a, fn) => { const keep = SLOT.clone(); O.position.set(x, 0, z); O.rotation.set(0, a, 0); O.scale.set(1, 1, 1); O.updateMatrix(); SLOT.multiply(O.matrix); depth++; fn(); depth--; if (!depth) curCar = null; SLOT.copy(keep); };
+  // Wird in einem Platz ein Fahrzeug gebaut, merkt es sich, welche Abschnitte der Sammelnetze zu ihm gehören: brennt es aus, werden genau diese ausgeblendet
+  const sub = (x, z, a, fn) => { const keep = SLOT.clone(), snap = depth ? null : new Map([...BATCH].map(([id, bt]) => [id, bt.p.length / 3])); O.position.set(x, 0, z); O.rotation.set(0, a, 0); O.scale.set(1, 1, 1); O.updateMatrix(); SLOT.multiply(O.matrix); depth++; fn(); depth--;
+    if (!depth) { if (curCar && !curCar.blown && snap) { curCar.parts = []; for (const [id, bt] of BATCH) { const a0 = snap.get(id) || 0, n = bt.p.length / 3 - a0; if (n > 0) curCar.parts.push({ bt, a: a0, n }); } } curCar = null; } SLOT.copy(keep); };
   const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(SLOT), wdir = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(SLOT);
   // Gescanntes Modell an eine Stelle des Feldes setzen; liefert false, wenn die Datei fehlt
   // Gescannte Kleinteile auf dem Werksgelände blockweise sammeln: jenseits von 85 m werden sie nicht gezeichnet (dort sind sie nur noch wenige Bildpunkte groß)
@@ -291,7 +293,7 @@ export function dress(L) {
     for (const bt of map.values()) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(bt.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(bt.n, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(bt.u, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(bt.c, 3));
       const m = new THREE.Mesh(g, M[bt.key]); m.castShadow = !!q.shadows && !NOSHADOW.has(bt.key); m.receiveShadow = !NOSHADOW.has(bt.key) || bt.key === 'decal'; if (bt.key === 'decal' || bt.key === 'water') m.renderOrder = 1; if (bt.key.startsWith('add') || bt.key === 'glass' || bt.key === 'liquid') m.renderOrder = 3;
-      geos.push(g); parentOf(bt).add(m);
+      geos.push(g); bt.g = g; parentOf(bt).add(m);
     }
   }
   // bewegliches Einzelteil: wird um den Ursprung gebaut und als eigene Gruppe zurückgegeben
@@ -381,6 +383,9 @@ export function dress(L) {
 
   // zusätzliche Lichtquelle (Baustrahler, Brand): reiht sich in die Lampen des Kapitels ein
   const lampAt = (p, color, base, flicker) => L.lamps.push({ x: p.x, y: p.y, z: p.z, color, base, flicker, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rr(0, 10), dark: 0, cone: null, sk: 0 });
+  // Ausgebrannter Wagen: die Abschnitte des Wagens in den Sammelnetzen (Lack, Scheiben, Reifen, Leuchten, Kennzeichen) werden auf einen Punkt unter dem Boden
+  // zusammengezogen und sind damit unsichtbar; an ihre Stelle tritt das vorbereitete verkohlte Ebenbild ohne Scheiben.
+  const burnOut = (car) => { if (!car.husk || !car.parts) return; for (const { bt, a, n } of car.parts) { if (!bt.g) continue; const pa = bt.g.attributes.position; for (let i = a; i < a + n; i++) pa.setXYZ(i, car.x, -30, car.z); pa.needsUpdate = true; } car.husk.visible = true; car.parts = null; };
   // Lichthof um einen Brand: ein weiches, schwaches Leuchten, das die Luft um die Flammen aufhellt
   const fireGlow = (sps, o, w, h, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); sp.material.color.setRGB(2.4, 0.9, 0.2); sp.position.copy(o); root.add(sp); sps.push({ sp, w, h, op, ph: rand(0, 6) }); };
   const halo = (key, x, y, z, col, sz = 0.9) => { for (let i = 0; i < 2; i++) put(key, TPL.quad, sz, sz, 1, x, y, z, col, 0, i * 1.5708, 0, UV.halo); };
@@ -407,7 +412,8 @@ export function dress(L) {
     const h0 = S.wind[1] - 0.05, h1 = van ? zR : S.rear[0] + 0.05, Ah = S.at((h0 + h1) / 2); b('matte', 2 * Ah.wt - 0.06, 0.03, h0 - h1, 0, Ah.yt - 0.05, (h0 + h1) / 2, o.burnt ? 0x080707 : 0x34353a);
     // für Schüsse: die Karosserie selbst wird getroffen (Einschusslöcher sitzen auf dem Blech), und das Fahrzeug hält nur begrenzt viel aus
     const rg = T.rg || (T.rg = [T.body, T.glass].map(o => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(o.p, 3)); g.computeBoundingSphere(); g.computeBoundingBox(); return g; })); // Dreiecke der Karosserie und der Scheiben, nur zum Treffen
-    const c0 = world(0, 0, 0); curCar = { kind: 'car', M: SLOT.clone(), rg, x: c0.x, z: c0.z, hp: o.burnt ? 0 : 420, hp0: 420, burn: !!o.burnt, blown: !!o.burnt, st: 0 }; L.cars.push(curCar); }; // ausgebrannte Wracks gehen nicht mehr hoch
+    if (o.ghost) return; // ausgebranntes Ebenbild eines vorhandenen Wagens: kein neuer Eintrag
+    const c0 = world(0, 0, 0); curCar = { kind: 'car', T, M: SLOT.clone(), rg, x: c0.x, z: c0.z, hp: o.burnt ? 0 : 420, hp0: 420, burn: !!o.burnt, blown: !!o.burnt, st: 0 }; L.cars.push(curCar); }; // ausgebrannte Wracks gehen nicht mehr hoch
   // Türme: die Mauerfelder rund um jeden Turmkern
   // Fernsicht über den Dächern: zwei Kirchtürme der Altstadt (gotischer Spitzhelm, barocke Haube) und Dachfirste dahinter
   const skyline = () => { SHADE = 1; const W = L.w * S, D = L.h * S;
@@ -585,7 +591,7 @@ export function dress(L) {
       for (const pz of [-1.9, -0.6, 0.7, 1.9]) solid(0, pz, 1.1, 2.4); solid(0.2, -4.5, 0.5, 0.8); fliesAt.push(world(0.2, 1.1, -4.5)); }); },
     W() { sub(0, 0, rr(0, 6.28), () => { vehicle(TPL.sedan, 0x14100e, { burnt: true }); b('rust', 1.5, 0.02, 1.2, 0, 0.9, 1.5, 0x6a5a50, 0, 0.14); f('stain', 6, 6, 0, 0, 0x101010); f('stain', 4, 4, 0.5, 0.3, 0x000000); f('glassf', 2.6, 2.6, 0, 1.4, 0xffffff);
       for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.3); const p = world(0, 1.0, 0.6); lampAt(new THREE.Vector3(p.x, 1.6, p.z), 0xff7a2a, 55, true); const sps = [], it = []; for (let i = 0; i < 10; i++) { const big = i < 4, o = world(rr(-0.5, 0.5), big ? rr(0.45, 0.8) : rr(0.5, 1.0), rr(-0.7, 1.7)), hh = big ? rr(1.7, 2.5) : rr(0.8, 1.3); it.push([o.x, o.y, o.z, hh * (big ? 0.625 : 0.5), hh, big ? 1 : 0]); } // vier große Flammen, sechs kleine am Rand
-      fireGlow(sps, world(0, 1.0, 0.6), 3.2, 2.4, DAY ? 0.08 : 0.2); fires.push({ p, sps, t: 0, s: 0, fl: FX.fire(root, it, { heat: 1.0, p }), age: 9 }); }); },
+      fireGlow(sps, world(0, 1.0, 0.6), 3.2, 2.4, DAY ? 0.08 : 0.2); fires.push({ p, sps, t: 0, s: 0, fl: FX.fire(root, it, { heat: 1.0, p, smoke: 0.55 }), age: 9, sm: 0.5 }); }); },
     K() { sub(0, 0, rr(-0.35, 0.35) + (chance(0.25) ? 1.5708 : 0), () => { b('concrete', 2.7, 0.42, 0.62, 0, 0.21, 0, 0xb4b2a8); b('concrete', 2.7, 0.5, 0.26, 0, 0.66, 0, 0xb4b2a8); for (const sz of [-1, 1]) put('cut', TPL.quad, 2.7, 0.22, 1, 0, 0.72, sz * 0.136, 0xffffff, 0, sz > 0 ? 0 : Math.PI, 0, UV.tape); c('paint', 0.07, 0.16, 1.0, 0.99, 0, 0xb8960f, 'y', 6); halo('addA', 1.0, 1.02, 0, 0xff9a10, 0.7); for (const px of [-0.9, 0, 0.9]) solid(px, 0, 0.45, 0.95); }); },
     // ----- Werksgelände (Kapitel 6) -----
     i() { sub(rr(-0.15, 0.15), rr(-0.15, 0.15), pk([0, 1.5708]) + rr(-0.05, 0.05), () => { // Rohrstapel: Gussrohre auf Kanthölzern
@@ -1028,7 +1034,9 @@ export function dress(L) {
       const p = new THREE.Vector3(0, 1.0, 0.9).applyMatrix4(car.M), sps = [];
       const it = []; for (let i = 0; i < 15; i++) { const big = i < 8, q = new THREE.Vector3(rand(-0.6, 0.6), big ? rand(0.4, 0.95) : rand(0.5, 1.25), big ? -1.5 + i * 0.47 + rand(-0.2, 0.2) : rand(-1.9, 2.2)).applyMatrix4(car.M), hh = big ? rand(2.5, 3.7) : rand(0.9, 1.6); it.push([q.x, q.y, q.z, hh * (big ? 0.625 : 0.5), hh, big ? 1 : 0]); } // acht große Flammen über die Länge des Wagens, kleine an den Rändern
       fireGlow(sps, new THREE.Vector3(0, 1.2, 0.3).applyMatrix4(car.M), 5.5, 3.6, DAY ? 0.09 : 0.22);
-      fires.push({ p, sps, t: 0, s: 0, big: true, fl: FX.fire(root, it, { heat: 1.4, p }), age: 0 }); L.lamps.push({ x: p.x, y: 1.7, z: p.z, color: 0xff7a2a, base: 55, flicker: true, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rand(0, 10), dark: 0, cone: null, sk: 0 });
+      // ausgebranntes Ebenbild schon jetzt bauen und verstecken: nach der Explosion ersetzt es den Wagen ohne Ruckler
+      if (car.parts && car.T) { car.husk = dyn(() => { SLOT.copy(car.M); vehicle(car.T, 0x14100e, { burnt: true, ghost: true }); }); car.husk.visible = false; }
+      fires.push({ p, sps, t: 0, s: 0, big: true, car, fl: FX.fire(root, it, { heat: 1.4, p, smoke: 1 }), age: 0, sm: 0.8, cool: 0 }); L.lamps.push({ x: p.x, y: 1.7, z: p.z, color: 0xff7a2a, base: 55, flicker: true, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rand(0, 10), dark: 0, cone: null, sk: 0 });
       FX.decal('scorch', car.x, 0.012, car.z, 0, 1, 0, 5); Audio.ignite(p); for (let i = 0; i < 16; i++) FX.ember(V.set(p.x + rand(-0.9, 0.9), p.y + rand(0, 0.7), p.z + rand(-0.9, 0.9))); G.en.noise(car.x, car.z, 10);
     },
     shoot(o, dir, maxT) {
@@ -1060,11 +1068,14 @@ export function dress(L) {
       for (const bm of beams) { bm.t -= dt; if (bm.t > 0) continue; bm.t = 0.14; if (Math.hypot(bm.a.x - pl.x, bm.a.z - pl.z) < 10) FX.mote(bm.a, bm.b, bm.s); }
       for (const v of vents) { v.t -= dt; if (v.on > 0) { v.on -= dt; if (v.near) FX.steam(v.p, v.d); if (v.on <= 0) v.t = rand(5, 14); } else if (v.t <= 0) { v.on = rand(0.9, 1.8); v.near = Math.hypot(v.p.x - pl.x, v.p.z - pl.z) < 15; if (v.near && Math.hypot(v.p.x - pl.x, v.p.z - pl.z) < 11) Audio.steam(v.p, v.on); } }
       // Brände: Flammen züngeln, Funken und Rauch steigen auf
-      for (const fi of fires) { fi.age += dt; const up = Math.min(1, 0.12 + fi.age / 1.6); if (fi.fl && fi.fl.k !== up) fi.fl.k = up; // ein frischer Brand schlägt in anderthalb Sekunden hoch
+      for (const fi of fires) { fi.age += dt; if (fi.car && fi.car.blown) fi.cool += dt; // nach der Explosion brennt der Wagen in einer halben Minute zu einem Schwelbrand herunter
+        const up = Math.min(1, 0.12 + fi.age / 1.6) * (fi.car ? Math.max(0.42, 1 - fi.cool / 30) : 1); if (fi.fl && fi.fl.k !== up) fi.fl.k = up; // ein frischer Brand schlägt in anderthalb Sekunden hoch
+        if (fi.fl && fi.fl.sm) fi.fl.setSmoke(fi.sm * Math.min(1, fi.age / 3) * (fi.car ? Math.max(0.6, 1 - fi.cool / 60) : 1), DAY ? 0.5 : 1);
         for (const o of fi.sps) { const k = 0.85 + 0.15 * Math.sin(t * 9 + o.ph) * Math.sin(t * 5.3 + o.ph * 2); o.sp.scale.set(o.w * k * up, o.h * k * up, 1); o.sp.material.opacity = o.op * (0.8 + 0.2 * Math.sin(t * 13 + o.ph)); }
-        const dd = Math.hypot(fi.p.x - pl.x, fi.p.z - pl.z); if (dd > 110) continue; fi.t -= dt; if (fi.t <= 0) { fi.t = 0.09; V.set(fi.p.x + rand(-0.6, 0.6), fi.p.y + rand(0, 0.5), fi.p.z + rand(-0.9, 0.9)); if (dd < 45) { FX.ember(V); if (Math.random() < 0.35) FX.flame(V.set(fi.p.x, fi.p.y + 0.5, fi.p.z), fi.big ? 0.8 : 0.5); } if (fi.big) { if (dd < 45 || Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 0.9, fi.p.z), 1.2); } else if (dd < 40 && Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 1.3, fi.p.z), 0.7); } fi.s -= dt; if (fi.s <= 0 && dd < 16) { fi.s = rand(0.15, 0.6); Audio.crackle(fi.p); } }
+        // Funken und Flammenfetzen; Rauch aus Teilchen nur, wenn es keine Rauchsäule gibt (Bildfolge fehlt)
+        const dd = Math.hypot(fi.p.x - pl.x, fi.p.z - pl.z); if (dd > 110) continue; fi.t -= dt; if (fi.t <= 0) { fi.t = 0.09; V.set(fi.p.x + rand(-0.6, 0.6), fi.p.y + rand(0, 0.5), fi.p.z + rand(-0.9, 0.9)); if (dd < 45) { FX.ember(V); if (Math.random() < 0.35) FX.flame(V.set(fi.p.x, fi.p.y + 0.5, fi.p.z), fi.big ? 0.8 : 0.5); } if (!(fi.fl && fi.fl.sm && fi.fl.sm.visible)) { if (fi.big) { if (dd < 45 || Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 0.9, fi.p.z), 1.2); } else if (dd < 40 && Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 1.3, fi.p.z), 0.7); } } fi.s -= dt; if (fi.s <= 0 && dd < 16) { fi.s = rand(0.15, 0.6); Audio.crackle(fi.p); } }
       // Brennende Wagen: nach einigen Sekunden geht der Tank hoch
-      for (const car of L.cars) if (car.burn && !car.blown && car.fuel !== undefined) { car.fuel -= dt; if (car.fuel <= 0) { car.blown = true; L.blast(new THREE.Vector3(car.x, 0.8, car.z), { r: 8, dmg: 380, self: 85, k: 1.5, src: 'car', car }); G.stats.carBlasts = (G.stats.carBlasts || 0) + 1; } }
+      for (const car of L.cars) if (car.burn && !car.blown && car.fuel !== undefined) { car.fuel -= dt; if (car.fuel <= 0) { car.blown = true; burnOut(car); L.blast(new THREE.Vector3(car.x, 0.8, car.z), { r: 8, dmg: 380, self: 85, k: 1.5, src: 'car', car }); G.stats.carBlasts = (G.stats.carBlasts || 0) + 1; } }
       for (const car of L.cars) { if (car.burn || car.hp > car.hp0 * 0.55) continue; car.st -= dt; if (car.st <= 0) { car.st = 0.13; V.set(rand(-0.35, 0.35), 0.95, 1.4).applyMatrix4(car.M); if (Math.hypot(V.x - pl.x, V.z - pl.z) < 40) FX.steam(V, UPV, 1.5 + 1.5 * (1 - car.hp / car.hp0)); } } // angeschossene Wagen qualmen aus der Haube
       // lose Kabel sprühen Funken
       for (const sp of sparkers) { sp.t -= dt; if (sp.t > 0) continue; sp.t = rand(2.5, 9); const dd = Math.hypot(sp.p.x - pl.x, sp.p.z - pl.z); if (dd > 17) continue; FX.sparks(sp.p, 8 + Math.floor(rand(8))); if (dd < 12) Audio.zap(sp.p); }

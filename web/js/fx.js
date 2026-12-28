@@ -1,7 +1,7 @@
 // Effekte: Partikel (Blut, Funken, Rauch, Staub), Decals, Hülsen, Fleischbrocken, Leuchtspuren, Blitzlichter, Regen.
 import * as THREE from 'three';
 import { G, rand, clamp, pick } from './state.js';
-import { sprite, mat, fxTex } from './textures.js';
+import { sprite, mat, fxTex, fxImg } from './textures.js';
 import { lib, sever } from './anatomy.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -166,6 +166,52 @@ void main(){
   gl_FragColor = vec4(c.rgb * (0.9 + 3.2 * l * l * l) * k, c.a * k); // Glut weit heller als Weiß, Rauch bleibt dunkel
 }`;
 let booms = []; const BOOM = { tex: { value: null } };
+
+// Rauchsäule: Rauchballen aus einer Simulation (64 Einzelbilder, CC0), die über einem Brand aufsteigen, wachsen, vom Wind abgetrieben werden und sich auflösen.
+// Jeder Ballen durchläuft diesen Weg immer wieder mit eigenem Versatz; Lage und Größe rechnet das Vertexprogramm aus der Zeit, es gibt keine einzelnen Teilchen.
+const SMV = `
+attribute vec3 aC; attribute vec3 aR; uniform float uT, uK, uFogD, uLife; uniform vec2 uWind; varying vec2 vUv; varying float vA, vF, vHot, vFog;
+void main(){
+  float age = fract(uT / uLife + aC.z), h = age * uLife;
+  vec3 c = vec3(0.0); c.y = (2.5 * h - 0.085 * h * h) * (0.8 + 0.4 * aR.x);
+  c.xz = uWind * h * (0.55 + 0.09 * h) + (aR.yz - 0.5) * (0.5 + 0.3 * h) + vec2(sin(h * 0.6 + aR.x * 6.283), cos(h * 0.5 + aR.y * 6.283)) * 0.12 * h;
+  float size = (0.9 + 0.8 * h) * (0.75 + 0.5 * aR.z) * uK, ang = aR.x * 6.283 + h * 0.35 * (aR.y - 0.5), cs = cos(ang), sn = sin(ang);
+  vec4 mv = viewMatrix * (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0) + vec4(c * uK, 0.0)); vec2 q = aC.xy * size; mv.xy += vec2(cs * q.x - sn * q.y, sn * q.x + cs * q.y);
+  vUv = aC.xy + 0.5; vA = smoothstep(0.0, 0.05, age) * (1.0 - smoothstep(0.5, 1.0, age)); vF = mod(h * 9.0 + aR.z * 64.0, 64.0); vHot = exp(-h * 1.5);
+  vFog = exp(-uFogD * uFogD * mv.z * mv.z); gl_Position = projectionMatrix * mv;
+}`;
+const SMF = `
+uniform sampler2D uFlip, uDepth; uniform float uDens, uAmbient, uSoft, uNear, uFar, uGlow; uniform vec2 uRes2; varying vec2 vUv; varying float vA, vF, vHot, vFog;
+float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
+vec2 cell(float i, vec2 uv){ float c = mod(i, 8.0), r = floor(i / 8.0 + 0.001); vec2 p = vec2((c + uv.x) / 8.0, 1.0 - (r + 1.0 - uv.y) / 8.0); return vec2(texture2D(uFlip, vec2(p.x * 0.5, p.y)).r, texture2D(uFlip, vec2(p.x * 0.5 + 0.5, p.y)).r); }
+void main(){
+  vec2 uv = clamp(vUv, 0.015, 0.985); float i0 = floor(vF), i1 = mod(i0 + 1.0, 64.0); vec2 t = mix(cell(i0, uv), cell(i1, uv), vF - i0);
+  float a = min(1.0, t.y * 1.6) * vA * uDens * vFog; if (uSoft > 0.5) a *= clamp((lin(texture2D(uDepth, gl_FragCoord.xy / uRes2).x) - lin(gl_FragCoord.z)) / 0.7, 0.0, 1.0);
+  if (a < 0.004) discard;
+  // dunkler, rußiger Rauch: vom Umgebungslicht aufgehellt, dicht über den Flammen von unten angeglüht
+  vec3 col = vec3(0.05, 0.048, 0.047) * (0.35 + 1.5 * t.x) * min(uAmbient, 1.35) + vec3(1.6, 0.42, 0.06) * vHot * vHot * uGlow * (0.3 + 0.7 * t.x);
+  gl_FragColor = vec4(col * a, a);
+}`;
+const SMOKE = { tex: { value: null } };
+function smokeMesh(n, k) {
+  const P = new Float32Array(n * 12), C = new Float32Array(n * 12), R = new Float32Array(n * 12), I = [];
+  for (let i = 0; i < n; i++) { const ph = (i + Math.random() * 0.6) / n, r = [Math.random(), Math.random(), Math.random()]; for (let j = 0; j < 4; j++) { const o = i * 4 + j; C.set([j & 1 ? 0.5 : -0.5, j & 2 ? 0.5 : -0.5, ph], o * 3); R.set(r, o * 3); } I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.BufferAttribute(C, 3)); g.setAttribute('aR', new THREE.BufferAttribute(R, 3)); g.setIndex(I);
+  const u = add.uniforms, U = { uT: FT, uK: { value: k }, uDens: { value: 0 }, uLife: { value: 9 }, uWind: { value: new THREE.Vector2(0.5, 0.22) }, uGlow: { value: 1 }, uFlip: SMOKE.tex, uAmbient: lit.uniforms.uAmbient, uFogD: u.uFogD, uDepth: u.uDepth, uRes2: u.uRes2, uNear: u.uNear, uFar: u.uFar, uSoft: { value: 0 } };
+  const m = new THREE.ShaderMaterial({ vertexShader: SMV, fragmentShader: SMF, uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = 1; mesh.visible = false;
+  mesh.onBeforeRender = (r, sc, cam) => { const v = add.soft && cam === G.camera ? 1 : 0; if (U.uSoft.value !== v) { U.uSoft.value = v; m.uniformsNeedUpdate = true; } };
+  return mesh;
+}
+// Rauch- und Staubwölkchen der Teilchen: vier Rauchballen aus derselben Bildfolge ersetzen die berechneten Wolkenformen (Rot = Helligkeit, Alpha = Dichte).
+// Leuchtende Teilchen (Flammenfetzen, Glut) behalten die weichen berechneten Formen.
+function smokeAtlas(im) {
+  const N = 128, cv = document.createElement('canvas'); cv.width = 2 * N; cv.height = 4 * N; const c = cv.getContext('2d', { willReadFrequently: true }), fr = [3, 21, 38, 55], w = im.width / 16, hh = im.height / 8;
+  fr.forEach((f, i) => { const cx = f % 8, cy = Math.floor(f / 8); c.drawImage(im, cx * w, cy * hh, w, hh, (i & 1) * N, (i >> 1) * N, N, N); c.drawImage(im, im.width / 2 + cx * w, cy * hh, w, hh, (i & 1) * N, 2 * N + (i >> 1) * N, N, N); });
+  const L = c.getImageData(0, 0, 2 * N, 2 * N).data, A = c.getImageData(0, 2 * N, 2 * N, 2 * N).data, data = new Uint8Array(4 * N * N * 4);
+  for (let i = 0; i < 4 * N * N; i++) { data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = L[i * 4]; data[i * 4 + 3] = Math.round(A[i * 4] * 0.62); }
+  const t = new THREE.DataTexture(data, 2 * N, 2 * N, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return t;
+}
 
 export const FX = {
   init(scene) {
@@ -373,9 +419,12 @@ export const FX = {
     const g = rand(0.04, 0.085); lit.spawn(p.x + rand(-0.35, 0.35), p.y, p.z + rand(-0.35, 0.35), 0.5 + rand(-0.25, 0.3), rand(1.9, 2.9), 0.22 + rand(-0.25, 0.25), rand(7, 10.5), rand(0.5, 0.75) * k, g, g, g * 1.05, 0.5, -0.1, 0.16, rand(0.42, 0.62) * k, 0, 1);
   },
   // Brand aufstellen. items: [x, y, z, Breite, Höhe] je Flamme (Fußpunkt); heat: Größe des Hitzeflimmerns in Metern (0 = keines), p: Mittelpunkt, calm: ruhige Flamme (Kerze)
-  fire(parent, items, { heat = 0, p = null, calm = 0 } = {}) { const ms = []; for (const kind of ['big', 'small']) { const it = items.filter(i => (i[5] ? 'big' : 'small') === kind); if (it.length) { const m = flameMesh(it, calm, kind); parent.add(m); ms.push(m); } }
-    const h = { ms, heat, p: p || ms[0].geometry.boundingSphere.center.clone(), kk: 1, set k(v) { h.kk = v; for (const m of ms) { m.material.uniforms.uK.value = v; m.visible = v > 0.01; } }, get k() { return h.kk; },
-      dispose() { flameSet.delete(h); for (const m of ms) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } } }; flameSet.add(h); return h; },
+  fire(parent, items, { heat = 0, p = null, calm = 0, smoke = 0 } = {}) { const ms = []; for (const kind of ['big', 'small']) { const it = items.filter(i => (i[5] ? 'big' : 'small') === kind); if (it.length) { const m = flameMesh(it, calm, kind); parent.add(m); ms.push(m); } }
+    const c0 = p || ms[0].geometry.boundingSphere.center.clone(), ceil = G.level && G.level.theme.ceil, sm = smoke > 0 && !ceil ? smokeMesh(smoke > 0.7 ? 40 : 22, smoke) : null; if (sm) { sm.position.set(c0.x, c0.y + 0.6, c0.z); parent.add(sm); }
+    // k: Größe der Flammen (0…1); smoke: Dichte der Rauchsäule (0…1), folgt träge, weil der Rauch erst aufsteigen muss
+    const h = { ms, sm, heat, p: c0, kk: 1, smoke: 0, set k(v) { h.kk = v; for (const m of ms) { m.material.uniforms.uK.value = v; m.visible = v > 0.01; } }, get k() { return h.kk; },
+      setSmoke(d, glow = 1) { h.smoke = d; if (sm) { sm.material.uniforms.uDens.value = d; sm.material.uniforms.uGlow.value = glow; sm.visible = d > 0.01 && !!SMOKE.tex.value; } },
+      dispose() { flameSet.delete(h); for (const m of sm ? ms.concat(sm) : ms) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } } }; flameSet.add(h); return h; },
   // Wärmequellen für das Hitzeflimmern im Bild (main.js): [x, y, z, Größe, Stärke]
   heat() { const out = []; for (const h of flameSet) if (h.heat > 0 && h.k > 0.05) out.push([h.p.x, h.p.y, h.p.z, h.heat, Math.min(1, h.k)]); for (const b of burns) out.push([b.x, b.y, b.z, 1.1 * b.k, Math.min(1, b.t / 2.5)]); return out; },
   // Flammen: helle Schwaden, die aufsteigen, schrumpfen und von Gelb nach Rot verlöschen
@@ -390,6 +439,7 @@ export const FX = {
   update(dt, camera, flashOn) {
     FT.value += dt;
     for (const F of [FLIP.big, FLIP.small]) if (!F.tex.value) { const t = fxTex(F.name); if (t) { F.tex.value = t; F.has.value = 1; } } if (!BOOM.tex.value) BOOM.tex.value = fxTex('fx_boom');
+    if (!SMOKE.tex.value) { const t = fxTex('fx_smoke'); if (t) { SMOKE.tex.value = t; try { const at = smokeAtlas(fxImg('fx_smoke')); for (const s of [lit, dust, drops]) s.uniforms.uTex.value = at; this.puffs = at; } catch (e) { /* ohne Zeichenfläche bleiben die berechneten Wolkenformen */ } } }
     // Explosionen: die Bildfolge läuft anfangs schnell und wird langsamer, der Ball steigt und verblasst am Ende zu Rauch
     for (const b of booms) if (b.life > 0) { b.life -= dt; if (b.life <= 0) { b.m.visible = false; continue; } const q = 1 - b.life / b.max; b.U.uF.value = 24 * (1 - Math.pow(1 - q, 1.7)); b.U.uA.value = Math.min(1, (1 - q) * 3.5); b.U.uS.value += dt * 1.2; b.m.position.y += b.vy * dt * (1 - q * 0.6); }
     // Kontaktschatten: wo die Qualitätsstufe keine echten Schatten rechnet, liegt unter jeder Figur ein weicher dunkler Fleck – sie schwebt dann nicht über dem Boden

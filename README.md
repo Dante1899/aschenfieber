@@ -279,7 +279,11 @@ Die Skripte brauchen Playwright mit Chromium.
 - **Flammen und Explosionen:** Brände (Wracks, in Brand geschossene Wagen, Nachbrand einer Explosion) zeigen Bildfolgen
   aus einer Feuersimulation (CC0, siehe Lizenzliste) auf Flächen, die sich zur Kamera drehen; jede Fläche läuft mit eigenem
   Versatz und Tempo. Der Feuerball einer Explosion ist ebenfalls eine solche Bildfolge (aufquellen, zerreißen, schwarzer
-  Rauch). Über den zwei nächsten Bränden flimmert die Luft. Es sind Bilder, kein berechnetes Feuer: die Flammen greifen
+  Rauch). Über Bränden im Freien steigt eine Rauchsäule aus simulierten Rauchballen auf, die wächst, abtreibt und sich
+  auflöst; auch die Rauch- und Staubwölkchen der Teilchen tragen jetzt diese Rauchformen. Ein explodierter Wagen brennt
+  aus: Lack, Scheiben, Leuchten und Kennzeichen verschwinden, es bleibt die verkohlte Karosserie, und das Feuer sinkt in
+  einer halben Minute zu einem Schwelbrand herab (die Form der Karosserie bleibt unverbeult, Reifen und Räder bleiben
+  stehen). Über den zwei nächsten Bränden flimmert die Luft. Es sind Bilder, kein berechnetes Feuer: die Flammen greifen
   nicht auf andere Gegenstände über, werfen kein eigenes Schattenspiel über das Flackerlicht hinaus und wiederholen sich
   nach rund drei Sekunden. Kerzen haben eine berechnete, ruhige Flamme. Sehr helle Glanzpunkte werden begrenzt, damit
   ein Explosionsblitz direkt an glänzendem Lack keinen Farbfehler im Bild erzeugt.
@@ -290,7 +294,7 @@ Die Skripte brauchen Playwright mit Chromium.
 - **Handgranaten und Filmeffekte:** Die Granate (Taste G) hat einen Zeitzünder von 2,6 s ab dem Wurf, prallt von Wänden,
   Boden, Decke, Gegenständen und Gegnern ab und wirkt im Umkreis von 7,5 m; hinter einer Wand kommt nur ein Fünftel an.
   Sie lässt sich nicht „abkochen“ und zeigt keine Wurfbahn an. Fässer, Kisten und Fahrzeuge reagieren auf die Druckwelle;
-  ein brennender Wagen explodiert nach 7 bis 11 Sekunden, bleibt aber als unveränderte Karosserie stehen (kein Wrackmodell).
+  ein brennender Wagen explodiert nach 7 bis 11 Sekunden und steht danach als ausgebranntes Wrack da.
   Die Filmeffekte (Lichtstrahlen und Linsenreflexe bei Tag und Dämmerung, Lichtstreifen an hellen Stellen, Bewegungsunschärfe
   bei Schwenks, Zeitlupe nach großen Explosionen) lassen sich in den Einstellungen abschalten; dann bleibt auch der Blitz
   einer Explosion schwach. Bei niedriger Bildqualität sind sie aus. Druckwelle und Lichtstrahlen sind Bildschirmeffekte,

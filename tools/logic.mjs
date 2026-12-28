@@ -74,6 +74,8 @@ ok('Schlossplatz: Ausstattung, Start frei, Karte und Tor erreichbar', city.fires
 { const f = await page.evaluate(async () => { const g = window.__game, G = g.G; let fl = 0, mit = 0; G.scene.traverse(o => { const u = o.isMesh && o.material && o.material.uniforms; if (u && u.uFlip && u.uGrid && o.visible) { fl++; if (u.uHas.value === 1 && u.uFlip.value) mit++; } });
     const p = G.player.pos; g.FX.explosion({ x: p.x + 30, y: 0.8, z: p.z + 30 }, 1); await new Promise(r => setTimeout(r, 700)); let boom = 0; G.scene.traverse(o => { const u = o.isMesh && o.visible && o.material && o.material.uniforms; if (u && u.uMir && u.uFlip.value) boom++; }); return { fl, mit, boom, hitze: g.FX.heat().length }; });
   ok('Flammen: Brände und Explosion zeigen die Bildfolgen der Feuersimulation', f.fl >= 2 && f.mit === f.fl && f.boom >= 1 && f.hitze >= 1, JSON.stringify(f)); }
+{ const r = await page.evaluate(() => { let col = 0; window.__game.G.scene.traverse(o => { const u = o.isMesh && o.visible && o.material && o.material.uniforms; if (u && u.uDens && u.uDens.value > 0.05) col++; }); return { col }; });
+  ok('Rauchsäule über dem brennenden Wrack', r.col >= 1, JSON.stringify(r)); }
 // Springen: Leertaste hebt ab, ohne zu schießen; im Sprung lässt sich eine Kiste erklimmen, vom Boden aus nicht
 const jump = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, L = G.level, s0 = G.stats.shots; let top = 0;
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
@@ -185,8 +187,8 @@ ok('Beschuss: Treffer sitzt auf der Karosserie, der Wagen qualmt erst und brennt
 // Der brennende Wagen geht hoch: Explosion mit Druckwelle, danach kein zweites Mal
 const carBoom = await page.evaluate(async () => { const g = window.__game, G = g.G, L = G.level, pl = G.player, car = L.cars.find(c => c.burn && !c.blown); if (!car) return { skip: true };
   const b0 = G.stats.blasts || 0, hp = pl.hp; car.fuel = 0.15; for (let i = 0; i < 200 && !car.blown; i++) await new Promise(r => setTimeout(r, 50)); await new Promise(r => setTimeout(r, 300));
-  const res = { blown: car.blown, blasts: (G.stats.blasts || 0) - b0, hurt: Math.round(hp - pl.hp), wave: G.wave !== undefined }; pl.hp = 100; pl.hurtT = 0; return res; });
-ok('Fahrzeugbrand endet in einer Explosion', !carBoom.skip && carBoom.blown && carBoom.blasts === 1, JSON.stringify(carBoom));
+  const res = { blown: car.blown, blasts: (G.stats.blasts || 0) - b0, hurt: Math.round(hp - pl.hp), wave: G.wave !== undefined, wrack: !!car.husk && car.husk.visible && car.parts === null }; pl.hp = 100; pl.hurtT = 0; return res; });
+ok('Fahrzeugbrand endet in einer Explosion, der Wagen steht danach als ausgebranntes Wrack da', !carBoom.skip && carBoom.blown && carBoom.blasts === 1 && carBoom.wrack, JSON.stringify(carBoom));
 // Handgranate: Taste G wirft, der Vorrat sinkt, die Granate fliegt, bleibt liegen und zündet; Gegner im Umkreis sterben; Aufheben füllt den Vorrat
 const gren = await page.evaluate(async () => { const g = window.__game, G = g.G, L = G.level, pl = G.player, Gr = g.Grenades, wait = (t) => new Promise(r => setTimeout(r, t)); for (const e of G.enemies) e.checkT = 1e9;
   let best = 0, bl = 0; for (let i = 0; i < 48; i++) { const a = i / 48 * 6.283, dx = -Math.sin(a), dz = -Math.cos(a); let d = 1; for (; d <= 22; d += 0.5) if (L.solidWorld(pl.pos.x + dx * d, pl.pos.z + dz * d) || !L.los(pl.pos.x, pl.pos.z, pl.pos.x + dx * d, pl.pos.z + dz * d)) break; if (d > bl) { bl = d; best = a; } }
