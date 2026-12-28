@@ -43,6 +43,28 @@ export const UI = {
   },
   ending() { $('e-text').textContent = ENDING; $('e-diff').textContent = 'Abgeschlossen auf: ' + DIFFS[G.diffKey].name; },
 
+  // Radar in der Bildecke: Blickrichtung zeigt nach oben. Gelbe Marke = nächstes Ziel (am Rand als Pfeil, wenn es weiter weg ist als die Reichweite),
+  // rote Punkte = wache Gegner, N = Norden; darunter Name und Entfernung des Ziels und der eigene Standort in Metern.
+  // pts: [[rechts, voraus, Art]] in Metern relativ zum Spieler; goal: { u, v, d, label } oder null
+  radar(yaw, pts, goal, px, pz) {
+    const cv = $('radar-cv'); if (!cv) return; const c = cv.getContext('2d'), W = cv.width, R = W / 2 - 6, RANGE = 34, k = R / RANGE; c.clearRect(0, 0, W, W); c.save(); c.translate(W / 2, W / 2);
+    c.beginPath(); c.arc(0, 0, R, 0, 6.2832); c.fillStyle = 'rgba(8, 12, 12, 0.62)'; c.fill(); c.lineWidth = 2; c.strokeStyle = 'rgba(230, 223, 208, 0.5)'; c.stroke();
+    c.lineWidth = 1; c.strokeStyle = 'rgba(230, 223, 208, 0.16)'; for (const f of [1 / 3, 2 / 3]) { c.beginPath(); c.arc(0, 0, R * f, 0, 6.2832); c.stroke(); } c.beginPath(); c.moveTo(-R, 0); c.lineTo(R, 0); c.moveTo(0, -R); c.lineTo(0, R); c.stroke();
+    // Sichtkegel und Norden (Norden = kleinere z-Werte der Karte)
+    c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R, -Math.PI / 2 - 0.6, -Math.PI / 2 + 0.6); c.closePath(); c.fillStyle = 'rgba(230, 223, 208, 0.07)'; c.fill();
+    { const nx = -Math.sin(yaw), ny = -Math.cos(yaw); c.fillStyle = 'rgba(230, 223, 208, 0.85)'; c.font = '600 20px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('N', nx * (R - 15), ny * (R - 15)); }
+    for (const [u, v, kind] of pts) { const d = Math.hypot(u, v); if (d > RANGE) continue; c.beginPath(); c.arc(u * k, -v * k, kind === 2 ? 7 : 5, 0, 6.2832); c.fillStyle = kind === 2 ? '#ff7a2a' : '#ff3434'; c.fill(); }
+    if (goal) { const d = Math.hypot(goal.u, goal.v) || 1, far = d > RANGE - 2, gx = goal.u / d, gy = -goal.v / d, pulse = 0.75 + 0.25 * Math.sin(performance.now() / 180); c.fillStyle = '#ffd84a'; c.strokeStyle = 'rgba(0, 0, 0, 0.7)'; c.lineWidth = 2;
+      if (far) { const a = Math.atan2(gy, gx); c.save(); c.translate(gx * (R - 4), gy * (R - 4)); c.rotate(a); c.beginPath(); c.moveTo(12, 0); c.lineTo(-10, -10); c.lineTo(-4, 0); c.lineTo(-10, 10); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+      else { c.save(); c.translate(goal.u * k, -goal.v * k); c.rotate(Math.PI / 4); c.globalAlpha = pulse; c.fillRect(-7, -7, 14, 14); c.globalAlpha = 1; c.strokeRect(-7, -7, 14, 14); c.restore(); } }
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(8, 9); c.lineTo(0, 4); c.lineTo(-8, 9); c.closePath(); c.fillStyle = '#e6dfd0'; c.fill(); c.restore();
+    const gt = goal ? `${goal.label} · ${Math.round(goal.d)} m` : '', pt = `X ${Math.round(px)} · Y ${Math.round(pz)}`; if (last.rg !== gt) { last.rg = gt; $('radar-goal').textContent = gt; } if (last.rp !== pt) { last.rp = pt; $('radar-pos').textContent = pt; }
+  },
+
+  // Zeile unter dem Ziel: Stand der Aufgaben; Balken oben in der Mitte: laufender Vorgang (Schieber, Stellung halten, Flucht)
+  objTask(text, flash) { const e = $('obj-task'); if (!e) return; if (last.ot !== text) { last.ot = text; e.textContent = text; e.hidden = !text; } if (flash && text) { const o = $('objective'); o.classList.remove('flash'); void o.offsetWidth; o.classList.add('flash'); } },
+  task(bar) { const e = $('taskbar'); if (!e) return; if (!bar) { if (last.tb) { last.tb = null; e.classList.remove('on'); } return; } if (!last.tb) e.classList.add('on'); if (last.tb !== bar[0]) { last.tb = bar[0]; $('taskbar-text').textContent = bar[0]; } $('taskbar-fill').style.width = Math.round(Math.max(0, Math.min(1, bar[1])) * 100) + '%'; e.classList.toggle('warn', !!bar[2]); },
+
   toast(msg, kind = '') {
     const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; toastBox.appendChild(d);
     while (toastBox.children.length > 4) toastBox.firstChild.remove(); setTimeout(() => d.classList.add('out'), 2600); setTimeout(() => d.remove(), 3100);

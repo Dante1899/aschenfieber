@@ -1,7 +1,7 @@
 // Baut aus den Kartendaten die 3D-Welt: Geometrie, Türen, Requisiten, Lampen, Pickups.
 // Stellt außerdem Kollision, Strahltests und das Wegfeld für die Gegner bereit.
 import * as THREE from 'three';
-import { G, CELL, rand, pick, clamp, smooth, PIT } from './state.js';
+import { G, CELL, rand, pick, clamp, smooth, PIT, beacon } from './state.js';
 import { mat, sprite, skyTex } from './textures.js';
 import { FX } from './fx.js';
 import { Grenades, GRENADE, grenadeMesh } from './grenade.js';
@@ -9,6 +9,7 @@ import { Audio } from './audio.js';
 import { dress, carEnv } from './dressing.js';
 import { buildReflection } from './reflect.js';
 import { prop, hasProp, propSize } from './props.js';
+import { Tasks } from './tasks.js';
 
 const THEMES = {
   sanatorium: { H: 3.4, floorRep: 2, wall: 'plaster', wall2: 'plaster', floor: 'tiles', ceil: 'ceiling', door: 'wood', fog: 0x06080a, fogD: 0.052, hemi: [0x6f7c8c, 0x2a231c, 1.1], lamp: 0xffc58a, lampI: 34, env: 0.12, pAmb: 0.2, reverb: [2.4, 0.3], step: 'tile' },
@@ -95,6 +96,8 @@ function coneMat(color, fogD) {
   });
 }
 
+// Höchstes Hindernis, auf das ein Sprung führt (Scheitelhöhe des Sprungs 1,08 m plus Griffhöhe); Autos, Regale und Bäume bleiben Hindernisse
+const JUMP_H = 1.15;
 export class Level {
   constructor(def) {
     this.def = def; const tb = THEMES[def.theme]; this.tod = tb.tod ? (tb.tod[G.settings.tod] ? G.settings.tod : 'day') : null; this.theme = this.tod ? { ...tb, ...tb.tod[this.tod], tod: this.tod } : tb; if (def.over) this.theme = { ...this.theme, ...def.over }; this.gk = def.ground || null; this.H = this.theme.H; this.HOUSE = HOUSE;
@@ -250,6 +253,7 @@ export class Level {
       inst.count = n; inst.castShadow = true; inst.receiveShadow = true; g.add(inst); this.geos.push(pg);
     }
     this.dress = dress(this); // Einrichtung, Schmutz, Pflanzen, Tiere, Tropfwasser
+    this.tasks = new Tasks(this, this.def.tasks); // Aufgaben über die Schlüsselkarten hinaus: Sicherungen, Schieber, Nester, Stellung halten, Flucht
     G.scene.add(g);
     G.scene.fog = new THREE.FogExp2(T.fog, T.fogD); G.scene.background = new THREE.Color(T.fog); G.scene.environmentIntensity = T.env;
     if (T.sky) this.makeSky(T.sky); G.scene.environment = this.envTex || G.envRoom;
@@ -432,6 +436,7 @@ export class Level {
   trigger(name) {
     if (this.fired.has(name)) return; this.fired.add(name);
     if (this.def.objectives[name]) { this.objective = this.def.objectives[name]; G.ui.objective(this.objective, true); }
+    this.tasks.fire(name);
     const groups = this.def.triggers[name]; if (!groups) return;
     const TY = { z: 'shambler', r: 'runner', s: 'spitter', b: 'brute' }, D = G.diff; let n = 0;
     for (const gi of groups) {
@@ -451,14 +456,15 @@ export class Level {
     for (const d of this.doors) { if (d.open > 0.85) continue; const b = d.box; if (x + r > b.minx && x - r < b.maxx && z + r > b.minz && z - r < b.maxz) return true; }
     return false;
   }
-  // Standhöhe an einer Stelle: der Boden, oder die Oberkante einer Kiste, die der Spieler im Sprung erreicht hat
-  groundAt(x, z, y) { let g = 0; for (const p of this.props) if (p.solid && p.kind === 'crate' && p.h <= y + 0.14 && Math.hypot(x - p.x, z - p.z) < p.r + 0.12) g = Math.max(g, p.h); return g; }
+  // Standhöhe an einer Stelle: der Boden, oder die Oberkante eines Hindernisses, das der Spieler im Sprung erreicht hat.
+  // Das gilt für alles, was niedrig genug ist (Kisten, Fässer, Leitwände, Bänke, Sandsäcke, Tische): man springt darüber hinweg oder landet darauf.
+  groundAt(x, z, y) { let g = 0; for (const p of this.props) if (p.solid && p.kind !== 'tree' && p.h <= JUMP_H && p.h <= y + 0.14 && Math.hypot(x - p.x, z - p.z) < p.r + 0.12) g = Math.max(g, p.h); return g; }
   moveCircle(p, dx, dz, r, y = 0) {
     let hit = 0;
     if (this.circleSolid(p.x + dx, p.z, r)) hit |= 1; else p.x += dx;
     if (this.circleSolid(p.x, p.z + dz, r)) hit |= 2; else p.z += dz;
     for (const pr of this.props) {
-      if (!pr.solid || (y > 0 && pr.kind === 'crate' && pr.h <= y + 0.14)) continue; const ddx = p.x - pr.x, ddz = p.z - pr.z, rr = r + pr.r, d2 = ddx * ddx + ddz * ddz;
+      if (!pr.solid || (y > 0 && pr.h <= JUMP_H && pr.h <= y + 0.14)) continue; const ddx = p.x - pr.x, ddz = p.z - pr.z, rr = r + pr.r, d2 = ddx * ddx + ddz * ddz;
       if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2), nx = pr.x + ddx / d * rr, nz = pr.z + ddz / d * rr; if (!this.circleSolid(nx, nz, r)) { p.x = nx; p.z = nz; } hit |= 4; }
     }
     return hit;
@@ -519,6 +525,7 @@ export class Level {
     if (d.opening || d.open > 0) return true;
     if (d.lock) {
       if (!byPlayer) return false;
+      { const gm = this.tasks.lock(true); if (gm) { if (this.denyT <= 0) { this.denyT = 2.2; Audio.deny(); G.ui.toast(gm, 'warn'); } return false; } }
       if (!G.player.keys.has(d.lock)) { if (this.denyT <= 0) { this.denyT = 2.2; Audio.deny(); G.ui.toast(`Verriegelt. ${KEYNAME[d.lock]} benötigt.`, 'warn'); } return false; }
       G.ui.toast(`${KEYNAME[d.lock]} benutzt`); Audio.pickup('key');
     }
@@ -528,8 +535,9 @@ export class Level {
   }
   damageProp(p, dmg) {
     if (p.kind === 'car') { this.dress.hitCar(p, dmg); return; }
-    if (!p.hp || p.hp <= 0) return; p.hp -= dmg; if (p.hp > 0) return;
+    if (!p.hp || p.hp <= 0) return; p.hp -= dmg; if (p.kind === 'nest') { FX.blood(new THREE.Vector3(p.x + rand(-0.4, 0.4), rand(0.4, 1), p.z + rand(-0.4, 0.4)), { x: rand(-1, 1), y: 1, z: rand(-1, 1) }, 8); if (Math.random() < 0.3) Audio.impact({ x: p.x, y: 0.6, z: p.z }, 'flesh'); } if (p.hp > 0) return;
     p.solid = false; for (const m of p.meshes) m.visible = false; if (p.decals) for (const m of p.decals) if (m.userData.owner === p) m.visible = false; // Einschusslöcher verschwinden mit dem Gegenstand
+    if (p.onDead) { p.onDead(); return; }
     if (p.kind === 'barrel') this.blast(new THREE.Vector3(p.x, 0.6, p.z), { r: 6.5, dmg: 320, self: 75, src: 'barrel' });
     else { const pos = new THREE.Vector3(p.x, 0.6, p.z); for (let i = 0; i < 4; i++) FX.impact(pos.set(p.x + rand(-0.4, 0.4), rand(0.2, 1), p.z + rand(-0.4, 0.4)), { x: rand(-1, 1), y: 1, z: rand(-1, 1) }, 'wood'); Audio.impact({ x: p.x, y: 0.5, z: p.z }, 'wood'); if (Math.random() < 0.55) this.drop(p.x, p.z, true); }
   }
@@ -543,6 +551,7 @@ export class Level {
     G.en.noise(x, z, 12); this.dress.blast(x, z, r);
     for (const p of this.props) if (p.kind === 'barrel' && p.solid && Math.hypot(p.x - x, p.z - z) < r * 0.77) { p.solid = false; this.boom.push({ t: rand(0.12, 0.3), p }); }
     for (const p of this.props) if (p.kind === 'crate' && p.solid && Math.hypot(p.x - x, p.z - z) < r * 0.62) this.damageProp(p, 200);
+    for (const p of this.props) if (p.kind === 'nest' && p.solid && Math.hypot(p.x - x, p.z - z) < r * 0.85) this.damageProp(p, 400);
     for (const c of this.cars) { const dc = Math.hypot(c.x - x, c.z - z); if (dc < r * 0.8 && c !== o.car) this.dress.hitCar(c, 520 * (1.1 - dc / (r * 0.8)), true); }
     // Viele Treffer auf einmal oder eine Explosion in nächster Nähe: kurze Zeitlupe
     if (G.settings.cine !== false && !pl.dead && (kills >= 3 || (kills >= 2 && o.src === 'grenade') || (o.src === 'car' && d < 16))) G.bt = 1.15;
@@ -550,6 +559,20 @@ export class Level {
     return kills;
   }
   explode(x, z) { return this.blast(new THREE.Vector3(x, 0.6, z), { r: 6.5, dmg: 320, self: 75, src: 'barrel' }); }
+  // Nächstes Ziel für das Radar: die Karte zu einem verschlossenen Tor, dann das Tor selbst, dann die Endgegnerin oder der Ausgang
+  goal() { const pl = G.player; { const g = this.tasks.goal(pl, 0); if (g) return g; }
+    for (const lock of ['x', 'y']) { const d = this.doors.find(d => d.lock === lock && !d.opening && d.open === 0); if (!d) continue;
+      if (!pl.keys.has(lock)) { const k = this.pickups.find(p => p.ch === lock && !p.taken); if (k) return { x: k.x, z: k.z, label: lock === 'x' ? 'Rote Karte' : 'Blaue Karte' }; continue; }
+      if (this.tasks.lock(true)) { const g = this.tasks.goal(pl, 1); if (g) return g; } // das Tor geht erst auf, wenn die Aufgabe davor erledigt ist
+      return { x: d.x, z: d.z, label: 'Tor' }; }
+    { const g = this.tasks.goal(pl, 1); if (g) return g; }
+    if (this.bossAlive && this.boss && !this.boss.dead) return { x: this.boss.pos.x, z: this.boss.pos.z, label: 'Probandin Null' };
+    return this.exit ? { x: this.exit.x, z: this.exit.z, label: 'Ausgang' } : null; }
+  // Radar: Ziel und wache Gegner in den Blickraum des Spielers drehen (rechts, voraus); alle paar Bilder neu gezeichnet
+  radar(pl) { if (!G.ui.radar || (this.radT = (this.radT || 0) + 1) % 3) return; const sy = Math.sin(pl.yaw), cy = Math.cos(pl.yaw), rel = (x, z) => { const dx = x - pl.pos.x, dz = z - pl.pos.z; return [dx * cy - dz * sy, -dx * sy - dz * cy]; }, pts = [];
+    for (const e of G.enemies) { if (e.dead || !e.active) continue; const [u, v] = rel(e.pos.x, e.pos.z); pts.push([u, v, e.type === 'brute' || e.type === 'boss' ? 2 : 1]); }
+    const g = this.goal(); let go = null; if (g) { const [u, v] = rel(g.x, g.z); go = { u, v, d: Math.hypot(u, v), label: g.label }; }
+    G.ui.radar(pl.yaw, pts, go, pl.pos.x, pl.pos.z); }
   // Bildschirmmarke für die nächste Waffe, die der Spieler noch nicht besitzt (bis 90 m); am Bildrand, wenn sie außerhalb des Blickfelds liegt
   markWeapon(pl) {
     let best = null, bd = 90; for (const p of this.pickups) { if (p.taken || !GUNS[p.ch] || G.weapons.state[GUNS[p.ch]].owned) continue; const d = Math.hypot(p.x - pl.pos.x, p.z - pl.pos.z); if (d < bd) { bd = d; best = p; } }
@@ -565,7 +588,8 @@ export class Level {
   }
   collect(p) {
     const pl = G.player, ch = p.ch;
-    if (AMMO[ch]) { const [id, n, name] = AMMO[ch], amt = Math.max(1, Math.round(n * G.diff.ammo * (p.dropped ? 0.5 : 1))); G.weapons.addAmmo(id, amt); G.ui.toast(`+${amt} ${name}`); Audio.pickup('ammo'); }
+    if (p.task) p.task(p);
+    else if (AMMO[ch]) { const [id, n, name] = AMMO[ch], amt = Math.max(1, Math.round(n * G.diff.ammo * (p.dropped ? 0.5 : 1))); G.weapons.addAmmo(id, amt); G.ui.toast(`+${amt} ${name}`); Audio.pickup('ammo'); }
     else if (ch === '*') { if (!Grenades.add(1)) return false; G.ui.toast('Handgranate aufgenommen'); Audio.pickup('ammo'); }
     else if (ch === '+') { if (pl.medkits >= 3) { if (pl.hp >= 100) return false; pl.heal(60); } else pl.medkits++; G.ui.toast('Verbandskasten aufgenommen'); Audio.pickup('med'); }
     else if (KEYNAME[ch]) { pl.keys.add(ch); G.ui.toast(`${KEYNAME[ch]} gefunden`, 'key'); Audio.pickup('key'); this.trigger('key:' + ch); }
@@ -576,7 +600,8 @@ export class Level {
   interactable() {
     const pl = G.player;
     for (const n of this.notes) if (Math.hypot(n.x - pl.pos.x, n.z - pl.pos.z) < 1.9) return { kind: 'note', n, label: 'Dokument lesen' };
-    if (this.exit && Math.hypot(this.exit.x - pl.pos.x, this.exit.z - pl.pos.z) < 2.2) return this.bossAlive ? { kind: 'locked', label: 'Das Tor ist blockiert' } : { kind: 'exit', label: this.def.id === 'garden' ? 'Kapelle verlassen' : this.def.id === 'works' ? 'Zum Bahndamm' : 'Weiter nach unten' };
+    { const ti = this.tasks.interactable(pl); if (ti) return ti; }
+    if (this.exit && Math.hypot(this.exit.x - pl.pos.x, this.exit.z - pl.pos.z) < 2.2) return this.bossAlive ? { kind: 'locked', label: 'Das Tor ist blockiert' } : this.tasks.lock() ? { kind: 'locked', label: 'Noch gesperrt', msg: this.tasks.lock() } : { kind: 'exit', label: this.def.id === 'garden' ? 'Kapelle verlassen' : this.def.id === 'works' ? 'Zum Bahndamm' : 'Weiter nach unten' };
     return null;
   }
 
@@ -586,7 +611,7 @@ export class Level {
       if (!d.opening && d.open === 0 && Math.abs(pl.pos.x - d.x) < 2.1 && Math.abs(pl.pos.z - d.z) < 2.1) this.openDoor(d, true);
       if (d.opening) { d.open = Math.min(1, d.open + dt / 0.9); d.slab.position.x = smooth(0, 1, d.open) * (CELL - 0.08); if (d.open >= 0.85) this.flowDirty = true; if (d.open >= 1) d.opening = false; }
     }
-    this.markWeapon(pl);
+    this.markWeapon(pl); this.radar(pl); this.tasks.update(dt, pl);
     for (const p of this.pickups) {
       if (p.taken) continue; p.t += dt;
       if (p.spin) { p.grp.rotation.y += dt * 1.4; }
@@ -595,7 +620,7 @@ export class Level {
     for (let i = this.queue.length - 1; i >= 0; i--) { const s = this.queue[i]; s.t -= dt; if (s.t <= 0) { this.queue.splice(i, 1); const e = G.en.spawn(s.type, s.x, s.z, { active: true }); FX.blood(new THREE.Vector3(s.x, 0.3, s.z), { x: 0, y: 1, z: 0 }, 6); if (e && Math.random() < 0.5) Audio.voice(e.pos, 'alert'); } }
     for (let i = this.boom.length - 1; i >= 0; i--) { const b = this.boom[i]; b.t -= dt; if (b.t <= 0) { this.boom.splice(i, 1); for (const m of b.p.meshes) m.visible = false; this.explode(b.p.x, b.p.z); } }
     this.updateLamps(dt, pl.pos.x, pl.pos.z); this.dress.update(dt);
-    if (this.exit) { const on = !this.bossAlive; this.exit.mat.emissiveIntensity = on ? 1.6 + Math.sin(t * 3) * 0.8 : 0.1; this.exit.glow.material.opacity = on ? 0.25 : 0.03; }
+    if (this.exit) { const on = !this.bossAlive && !this.tasks.lock(); this.exit.mat.emissiveIntensity = on ? 1.6 + Math.sin(t * 3) * 0.8 : 0.1; this.exit.glow.material.opacity = on ? 0.25 : 0.03; }
     if (T.moon) {
       // Das Schattenbild folgt dem Spieler in ganzen Bildpunkt-Schritten: so flimmern die Schattenkanten beim Gehen nicht
       const sd = this.sunDir, tp = this.moon.target.position.set(pl.pos.x, 0, pl.pos.z); if (this.shR) { const k = this.shTex, a = tp.dot(this.shR), b = tp.dot(this.shU); tp.addScaledVector(this.shR, Math.round(a / k) * k - a).addScaledVector(this.shU, Math.round(b / k) * k - b); }
@@ -621,10 +646,11 @@ export class Level {
       let v = 1;
       if (l.flicker) { l.dark -= dt; if (l.dark > 0) v = 0.05; else { v = 0.75 + 0.25 * Math.sin(t * 31 + l.ph) * Math.sin(t * 7.3 + l.ph); if (Math.random() < dt * 0.8) l.dark = rand(0.05, 0.5); } }
       if (l.red) v = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.2 + l.ph), 2);
+      if (l.blue) v = beacon(t, l.blue * 2 - 2) || beacon(t, l.blue * 2 - 1) ? 1 : 0.02; // Blaulicht: der Lichtschein blitzt im Takt des Balkens
       l.v = v; l.em.emissiveIntensity = (0.3 + 4 * v) * (this.theme.day ? 0.02 : 1); l.d = Math.hypot(l.x - px, l.z - pz); l.sk = 0; if (l.cone) l.cone.material.uniforms.uI.value = 0.2 * v;
     }
     const near = this.lamps.slice().sort((a, b) => a.d - b.d);
-    const want = near.filter(l => !l.red).slice(0, this.shSlots.length);
+    const want = near.filter(l => !l.red && !l.blue).slice(0, this.shSlots.length);
     for (const s of this.shSlots) { // sanft umblenden, wenn eine andere Lampe näher rückt
       if (s.lamp && want.includes(s.lamp)) s.k = Math.min(1, s.k + dt * 3);
       else { s.k = Math.max(0, s.k - dt * 4); if (s.k === 0) s.lamp = want.find(l => !this.shSlots.some(o => o.lamp === l)) || null; }

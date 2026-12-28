@@ -39,3 +39,7 @@ export function store(key, val) {
   } catch (e) { /* Speicher nicht verfügbar – Spiel läuft trotzdem */ }
   return null;
 }
+
+// Blaulicht: Doppelblitz, linke und rechte Hälfte des Balkens im Wechsel. i = Fahrzeuggruppe * 2 + Seite; die zwei Gruppen blitzen verschieden schnell,
+// damit zwei Einsatzwagen nicht im Gleichtakt laufen.
+export const beacon = (t, i) => { const u = (t * (i > 1 ? 1.37 : 1.6) + (i & 1) * 0.5) % 1; return u < 0.1 || (u > 0.2 && u < 0.3); };

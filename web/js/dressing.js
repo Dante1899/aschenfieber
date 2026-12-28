@@ -3,11 +3,11 @@
 // Die Karten bleiben unverändert: Die Ausstattung wird je Schauplatz automatisch an Wänden, auf Böden und unter Decken verteilt.
 // Feste Teile werden je Material und Kartenabschnitt zu einem einzigen Netz verschmolzen, das kostet kaum Zeichenaufrufe.
 import * as THREE from 'three';
-import { G, CELL, PIT, rand, clamp } from './state.js';
+import { G, CELL, PIT, rand, clamp, beacon } from './state.js';
 import { mat, sprite } from './textures.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { prop, propSize } from './props.js';
+import { prop, propSize, catModel } from './props.js';
 
 const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const tplOf = (g) => { const n = g.index ? g.toNonIndexed() : g; return { p: n.attributes.position.array, n: n.attributes.normal.array, u: n.attributes.uv.array }; };
@@ -227,7 +227,7 @@ function mats() {
     leaf: std({ map: A, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.82 }),
     decal: std({ map: A, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.9 }),
     cut: std({ map: A, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
-    add: addM(), addA: addM(), addB: addM(), addC: addM(), glow: bas({}),
+    add: addM(), addA: addM(), addB: addM(), addC: addM(), bl0: addM(), bl1: addM(), bl2: addM(), bl3: addM(), glow: bas({}),
     fur: (() => { const ft = furTex(); return new THREE.MeshPhysicalMaterial({ ...V, map: ft, roughness: 0.92, metalness: 0, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.3, 0.28, 0.25) }); })(),
     cglass: std({ transparent: true, opacity: 0.8, roughness: 0.02, metalness: 0, depthWrite: false }), char: std({ roughness: 0.95, side: THREE.DoubleSide }), // Autoscheiben (getönt, durchsichtig) und verkohltes Blech
   };
@@ -239,7 +239,7 @@ function mats() {
   return MATS;
 }
 const FUR = 'fur'; // Fell: gezeichnete Haarstruktur mit weichem Randschimmer, eingefärbt je Tier
-const NOSHADOW = new Set(['decal', 'add', 'addA', 'addB', 'addC', 'glow', 'glass', 'cglass', 'liquid', 'water', 'cut']);
+const NOSHADOW = new Set(['decal', 'add', 'addA', 'addB', 'addC', 'bl0', 'bl1', 'bl2', 'bl3', 'glow', 'glass', 'cglass', 'liquid', 'water', 'cut']);
 
 export function dress(L) {
   const T = L.theme, H = L.H, S = CELL, th = L.def.theme, R = rng(L.def.id.length * 7919 + L.def.id.charCodeAt(0) * 131 + L.w), q = G.q, low = q.name === 'low', M = mats();
@@ -276,7 +276,7 @@ export function dress(L) {
   const ce = (tile, w, h, x, z, col = 0xffffff, a = 0) => put('decal', TPL.quad, w, h, 1, x, H - 0.012, z, col, Math.PI / 2, 0, a, UV[tile]);                // unter der Decke
   const CS = L.def.id === 'works' ? 30 : 15; // Kantenlänge der Ausstattungsblöcke: auf dem weitläufigen Werksgelände größer, das spart dort zwei Drittel der Zeichenaufrufe
   const slot = (x, z, a) => { SLOT.makeRotationY(a).setPosition(x, 0, z); CH = Math.floor(x / CS) + ',' + Math.floor(z / CS); SHADE = rr(0.82, 1.08); };
-  let curCar = null, depth = 0; // das Fahrzeug, das gerade gebaut wird: seine Kollisionskörper gehören zu ihm
+  let curCar = null, depth = 0, gapN = 0; // das Fahrzeug, das gerade gebaut wird: seine Kollisionskörper gehören zu ihm
   // Wird in einem Platz ein Fahrzeug gebaut, merkt es sich, welche Abschnitte der Sammelnetze zu ihm gehören: brennt es aus, werden genau diese ausgeblendet
   const sub = (x, z, a, fn) => { const keep = SLOT.clone(), snap = depth ? null : new Map([...BATCH].map(([id, bt]) => [id, bt.p.length / 3])); O.position.set(x, 0, z); O.rotation.set(0, a, 0); O.scale.set(1, 1, 1); O.updateMatrix(); SLOT.multiply(O.matrix); depth++; fn(); depth--;
     if (!depth) { if (curCar && !curCar.blown && snap) { curCar.parts = []; for (const [id, bt] of BATCH) { const a0 = snap.get(id) || 0, n = bt.p.length / 3 - a0; if (n > 0) curCar.parts.push({ bt, a: a0, n }); } } curCar = null; } SLOT.copy(keep); };
@@ -385,11 +385,21 @@ export function dress(L) {
   const lampAt = (p, color, base, flicker) => L.lamps.push({ x: p.x, y: p.y, z: p.z, color, base, flicker, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rr(0, 10), dark: 0, cone: null, sk: 0 });
   // Ausgebrannter Wagen: die Abschnitte des Wagens in den Sammelnetzen (Lack, Scheiben, Reifen, Leuchten, Kennzeichen) werden auf einen Punkt unter dem Boden
   // zusammengezogen und sind damit unsichtbar; an ihre Stelle tritt das vorbereitete verkohlte Ebenbild ohne Scheiben.
-  const burnOut = (car) => { if (!car.husk || !car.parts) return; for (const { bt, a, n } of car.parts) { if (!bt.g) continue; const pa = bt.g.attributes.position; for (let i = a; i < a + n; i++) pa.setXYZ(i, car.x, -30, car.z); pa.needsUpdate = true; } car.husk.visible = true; car.parts = null; };
+  const burnOut = (car) => { if (!car.husk || !car.parts) return; for (const { bt, a, n } of car.parts) { if (!bt.g) continue; const pa = bt.g.attributes.position; for (let i = a; i < a + n; i++) pa.setXYZ(i, car.x, -30, car.z); pa.needsUpdate = true; } car.husk.visible = true; car.parts = null; if (car.beacon) car.beacon.base = 0; };
   // Lichthof um einen Brand: ein weiches, schwaches Leuchten, das die Luft um die Flammen aufhellt
   const fireGlow = (sps, o, w, h, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); sp.material.color.setRGB(2.4, 0.9, 0.2); sp.position.copy(o); root.add(sp); sps.push({ sp, w, h, op, ph: rand(0, 6) }); };
   const halo = (key, x, y, z, col, sz = 0.9) => { for (let i = 0; i < 2; i++) put(key, TPL.quad, sz, sz, 1, x, y, z, col, 0, i * 1.5708, 0, UV.halo); };
   const DAY = !!T.day, DUSK = !!T.dusk, LITP = DAY ? 0 : DUSK ? 0.3 : 0.14, C2 = new THREE.Color(), lin = (r, g, bb) => C2.setRGB(r, g, bb).getHex(), dim = (hex) => (DAY ? C2.setHex(hex).multiplyScalar(0.35).getHex() : hex);
+  // Blaulichtbalken eines Einsatzwagens: schwarzer Sockel, zwei blaue Hauben, darin Leuchtfelder nach vorn, hinten, zur Seite und nach oben.
+  // Die Hälften blitzen im Wechsel (Doppelblitz, siehe beacon); dazu ein Lichtkranz, der Widerschein auf dem Boden und eine blaue Lichtquelle,
+  // die Wagen, Boden und Umgebung im selben Takt anstrahlt. set: 0 Streifenwagen, 1 Rettungswagen.
+  const lightbar = (set, w, y, z) => { b('paint', w, 0.035, 0.26, 0, y, z, 0x202328); b('paint', 0.07, 0.08, 0.2, 0, y + 0.05, z, 0xd8dcdf); const led = 0x6c92ff;
+    for (const sx of [-1, 1]) { const k = 'bl' + (set * 2 + (sx > 0 ? 1 : 0)), x = sx * w * 0.265, lw = w * 0.45;
+      b('pane', lw, 0.08, 0.2, x, y + 0.055, z, 0x12287c);
+      for (const sz of [-1, 1]) put(k, TPL.quad, lw * 1.1, 0.16, 1, x, y + 0.055, z + sz * 0.104, led, 0, sz > 0 ? 0 : Math.PI, 0, UV.halo);
+      put(k, TPL.quad, 0.3, 0.16, 1, x + sx * (lw / 2 + 0.004), y + 0.055, z, led, 0, sx * 1.5708, 0, UV.halo); put(k, TPL.quad, lw * 1.1, 0.3, 1, x, y + 0.098, z, led, -Math.PI / 2, 0, 0, UV.halo);
+      halo(k, x, y + 0.08, z, DAY ? 0x1c3a9c : 0x2a5cff, DAY ? 0.9 : 2.0); put(k, TPL.quad, 9, 9, 1, x * 3, 0.03, z, DAY ? 0x060b20 : 0x0e2060, -Math.PI / 2, 0, 0, UV.halo); }
+    const p = world(0, y + 0.45, z), lamp = { x: p.x, y: p.y, z: p.z, color: 0x2f5cff, base: DAY ? 18 : 60, flicker: false, red: false, blue: set + 1, em: new THREE.MeshStandardMaterial(), v: 1, ph: 0, dark: 0, cone: null, sk: 0 }; L.lamps.push(lamp); if (curCar) curCar.beacon = lamp; };
   // Rad: Reifen mit runder Schulter, Felge mit sechs Speichen, Bremsscheibe und Nabe
   const wheel = (x, z, r, burnt) => { const sx = Math.sign(x), rim = burnt ? 'matte' : 'steel', rc = burnt ? 0x1c1714 : 0xb8bec4;
     put('matte', TPL.tyre2, r, 0.21, r, x, r, z, burnt ? 0x100e0d : 0x0c0c0d, 0, 0, Math.PI / 2); put('matte', TPL.c16, r * 0.64, 0.17, r * 0.64, x, r, z, 0x101112, 0, 0, Math.PI / 2); // Reifen, Felgenbett
@@ -576,14 +586,14 @@ export function dress(L) {
         b('matte', 0.4, 0.012, 0.014, sx * 0.21 - 0.12, 0.985, 0.9, 0x060607, 0.1); b('matte', 0.03, 0.02, 0.1, sx * 0.21 - 0.3, 0.975, 0.95, 0x060607); }
       c('matte', 0.07, 0.006, -0.9, 0.82, -1.62, 0x0a0a0b, 'x'); b('matte', 0.035, 0.04, 0.15, 0, kombi ? 1.455 : 1.44, kombi ? -1.45 : -0.82, 0x0a0a0b, 0, 0.22);
       if (!kombi) b('paint', 0.3, 0.02, 0.02, 0, 1.3, -1.06, 0x5a0806); else { b('paint', 0.3, 0.02, 0.03, 0, 1.4, -1.79, 0x5a0806); b('matte', 0.3, 0.012, 0.014, 0.1, 1.08, -2.07, 0x060607, 0.05, -0.85); }
-      if (police) { b('paint', 0.98, 0.035, 0.26, 0, 1.485, -0.2, 0x202328); b('pane', 0.44, 0.075, 0.2, -0.26, 1.535, -0.2, 0x1a3cc8); b('pane', 0.44, 0.075, 0.2, 0.26, 1.535, -0.2, 0x1a3cc8); b('paint', 0.07, 0.075, 0.2, 0, 1.535, -0.2, 0xd8dcdf); halo('addA', -0.34, 1.58, -0.2, dim(0x2a5cff), 1.5); halo('addB', 0.34, 1.58, -0.2, dim(0x2a5cff), 1.5); if (!DAY) put('addA', TPL.quad, 5, 5, 1, 0, 0.02, 0, 0x0c1c50, -Math.PI / 2, 0, 0, UV.halo); }
+      if (police) lightbar(0, 0.98, 1.485, -0.2);
       if (chance(0.45)) { b('car', 0.045, 0.62, 1.0, 0.9 + 0.37, 0.63, 0.5, col, 0.85); b('matte', 0.03, 0.56, 0.94, 0.9 + 0.355, 0.63, 0.49, 0x141517, 0.85); b('cglass', 0.02, 0.4, 0.9, 0.9 + 0.37, 1.15, 0.5, 0x1a262c, 0.85); b('matte', 0.035, 0.03, 0.95, 0.9 + 0.37, 1.36, 0.5, 0x08080a, 0.85); f('trail', 2.2, 0.8, 1.6, 0.4, 0xffffff, rr(0, 0.5)); } if (chance(0.5)) f('glassf', 1.8, 1.8, rr(-1, 1), rr(-1, 1), 0xffffff, rr(0, 6));
       for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.45); }); },
     V() { sub(0, 0, rr(0, 6.28), () => { const w = 2.0, col = 0xd6d4ca, zr = -2.8;
       vehicle(TPL.van, col, { band: 0xb01c10, solid: true });
       for (const sx of [-1, 1]) { b('matte', 0.37, 0.16, 0.03, sx * 0.6, 0.9, 2.8, 0x0a0b0c, sx * 0.1); put('decal', TPL.quad, 0.36, 0.15, 1, sx * 0.6, 0.9, 2.818, 0xffffff, 0, sx * 0.1, 0, sx > 0 ? UV.lampF : UV.lampFm); s('car', 0.11, 0.14, 0.07, sx * 1.1, 1.5, 1.62, col); b('matte', 0.1, 0.03, 0.04, sx * 1.0, 1.42, 1.64, 0x0a0a0b); b('steel', 0.02, 0.025, 0.14, sx * 0.995, 1.12, 1.0, 0x9aa0a6); }
       b('matte', 0.9, 0.16, 0.03, 0, 0.92, 2.8, 0x09090a); b('matte', 1.3, 0.1, 0.03, 0, 0.56, 2.8, 0x09090a); b('matte', 0.54, 0.13, 0.016, 0, 0.7, 2.806, 0x0b0b0c); put('decal', TPL.quad, 0.52, 0.111, 1, 0, 0.7, 2.816, 0xffffff, 0, 0, 0, UV.plate2);
-      b('paint', 1.2, 0.035, 0.3, 0, 2.48, 1.0, 0x202328); b('pane', 0.52, 0.09, 0.24, -0.32, 2.54, 1.0, 0x1a3cc8); b('pane', 0.52, 0.09, 0.24, 0.32, 2.54, 1.0, 0x1a3cc8); halo('addA', -0.4, 2.6, 1.0, dim(0x2a5cff), 1.7); halo('addB', 0.4, 2.6, 1.0, dim(0x2a5cff), 1.7); if (!DAY) put('addB', TPL.quad, 6, 6, 1, 0, 0.02, 0, 0x0c1c50, -Math.PI / 2, 0, 0, UV.halo);
+      lightbar(1, 1.2, 2.48, 1.0);
       for (const sx of [-1, 1]) put('decal', TPL.quad, 0.9, 0.9, 1, sx * (w / 2 + 0.012), 1.85, -0.9, 0xffffff, 0, sx * 1.5708, 0, UV.cross);
       // offenes Heck mit Trage
       b('matte', 1.7, 1.86, 0.04, 0, 1.4, zr - 0.012, 0x07080a); for (const sx of [-1, 1]) { b('car', 0.9, 1.9, 0.05, sx * 1.36, 1.4, zr - 0.4, col, sx * 1.0); b('paint', 0.24, 0.3, 0.06, sx * 0.86, 1.0, zr - 0.02, 0x7c0a06); }
@@ -849,8 +859,13 @@ export function dress(L) {
     });
     // Absperrung am Rand des Spielfelds: Betonleitwand mit Bauzaun, wo kein Haus steht
     SHADE = 1; const walk = (c, r) => { const ch = L.ch(c, r); return ch !== '#' && ch !== '%' && ch !== '~'; };
-    for (let r = 0; r < L.h; r++) for (let cc = 0; cc < L.w; cc++) { if (L.ch(cc, r) !== '#' || L.gin[r * L.w + cc] || L.gE[r * L.w + cc]) continue; // an Hauswänden keine Absperrung
+    // An Hauswänden steht keine Absperrung. Liegt in einem gesperrten Feld aber nur eine Hausecke, bliebe daneben eine Lücke, die offen aussieht und doch gesperrt ist:
+    // im Werk wird deshalb je Feldkante geprüft, ob dort wirklich ein Haus steht (fünf Messpunkte knapp hinter der Kante), sonst wird der Zaun gezogen.
+    const FP = L.def.id === 'works' ? GD.b.flatMap(bb => bb.f.map(f => { let ax = 1e9, az = 1e9, bx = -1e9, bz = -1e9; for (let i = 0; i < f.length; i += 2) { ax = Math.min(ax, f[i]); bx = Math.max(bx, f[i]); az = Math.min(az, f[i + 1]); bz = Math.max(bz, f[i + 1]); } return { f, ax, az, bx, bz }; })) : null;
+    const inHouse = (x, z) => { for (const { f, ax, az, bx, bz } of FP) { if (x < ax || x > bx || z < az || z > bz) continue; const m = f.length / 2; let ins = false; for (let i = 0, j = m - 1; i < m; j = i++) { const xi = f[2 * i], zi = f[2 * i + 1], xj = f[2 * j], zj = f[2 * j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) ins = !ins; } if (ins) return true; } return false; };
+    for (let r = 0; r < L.h; r++) for (let cc = 0; cc < L.w; cc++) { if (L.ch(cc, r) !== '#') continue; const house = L.gin[r * L.w + cc] || L.gE[r * L.w + cc]; if (house && !FP) continue;
       for (const [dx, dz, a] of [[1, 0, Math.PI / 2], [-1, 0, -Math.PI / 2], [0, 1, 0], [0, -1, Math.PI]]) { if (!walk(cc + dx, r + dz)) continue;
+        if (house) { let free = 0; for (const t of [-1.2, -0.6, 0, 0.6, 1.2]) if (!inHouse((cc + 0.5 + dx * 0.4) * S + (dz ? t : 0), (r + 0.5 + dz * 0.4) * S + (dx ? t : 0))) free++; if (free < 2) continue; gapN++; }
         slot((cc + 0.5 + dx * 0.5) * S, (r + 0.5 + dz * 0.5) * S, a); CH = coarse(cc * S, r * S); SHADE = 1; const z = -0.3;
         bw('facade', S, 0.85, 0.5, 0, 0.425, z, [0.62, 0.62, 0.62]); bw('facade', S, 0.12, 0.62, 0, 0.06, z, [0.55, 0.55, 0.55]); for (const x of [-1.45, 0, 1.45]) c('steel', 0.03, 1.9, x, 1.8, z, 0x6a6e72, 'y', 6); for (const y of [0.95, 2.7]) b('steel', S, 0.04, 0.04, 0, y, z, 0x6a6e72);
         for (let i = 0; i < 12; i++) b('steel', 0.014, 1.75, 0.014, -1.38 + i * 0.25, 1.83, z, 0x74787c); for (let i = 0; i < 4; i++) b('steel', S, 0.012, 0.012, 0, 1.2 + i * 0.4, z, 0x74787c);
@@ -965,7 +980,15 @@ export function dress(L) {
   let batInit = false;
   // Vierbeiner: Katzen in der Stadt, Fuchs und Rehe im Garten. Rumpf, Kopf und vier Beine als eigene Teile, damit sie laufen und sich umsehen können
   const BEAST = { cat: { l: 0.4, w: 0.08, leg: 0.17, hd: 0.058, R: 5.5, sp: 6.2, r: 0.22 }, fox: { l: 0.46, w: 0.1, leg: 0.24, hd: 0.07, R: 8.5, sp: 6.8, r: 0.28 }, deer: { l: 0.8, w: 0.17, leg: 0.56, hd: 0.09, R: 11, sp: 8.2, r: 0.42 } };
-  const beasts = [], sitMats = []; let furSit = null;
+  const beasts = [], sitMats = [], furCats = {}; let furSit = null;
+  // Fell der laufenden Katze: das Haarbild in feiner Teilung, bei getigerten Tieren mit dunklen, unregelmäßigen Querstreifen (kachelbar)
+  const furCat = (tabby) => { const k = tabby ? 't' : 'u'; if (furCats[k]) return furCats[k]; const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), im = MATS.fur.map.image;
+    for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) c.drawImage(im, i * n / 2, j * n / 2, n / 2, n / 2);
+    if (tabby) { c.globalCompositeOperation = 'multiply'; c.filter = 'blur(5px)'; for (let b = 0; b < 2; b++) for (const ox of [-n, 0, n]) { c.beginPath(); const x0 = (b + 0.3) * n / 2 + ox, wv = (y) => Math.sin(y / n * 6.283 * (1 + b) + b * 2) * 22 + Math.sin(y / n * 6.283 * 3 + b) * 9, th = (y) => 26 + Math.sin(y / n * 6.283 * 2 + b * 3) * 11;
+        for (let y = -8; y <= n + 8; y += 8) c.lineTo(x0 + wv(y) - th(y), y); for (let y = n + 8; y >= -8; y -= 8) c.lineTo(x0 + wv(y) + th(y), y); c.closePath(); c.fillStyle = 'rgba(40,34,28,0.82)'; c.fill(); } c.filter = 'none'; c.globalCompositeOperation = 'source-over'; }
+    const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(2.75, 2.75); furCats[k] = t; return t; };
+  // Augen der Katze: Abstand als Anteil des Ohrenabstands, Höhe als Anteil der Strecke von der Nasenspitze zum Ohransatz, Größe als Anteil der Körperlänge
+  const TPL_EYE = new THREE.SphereGeometry(1, 12, 8), eyeS = 0.46, eyeU = 0.4, eyeR = 0.0135; geos.push(TPL_EYE);
   const beast = (kind, x, z) => { const K = BEAST[kind], { l, w, leg, hd } = K, by = leg + w * 0.8, lr = w * 0.28;
     const col = kind === 'cat' ? pk([0x18181a, 0x6a6a6e, 0xb06a2a, 0x3a3028, 0xc8c4bc]) : kind === 'fox' ? 0xa8521c : pk([0x6a4a30, 0x7a5636]), dk = C2.setHex(col).multiplyScalar(0.55).getHex(), nl = kind === 'deer' ? 0.34 : 0;
     const cat = kind === 'cat', fur = FUR, pat = cat ? ri(4) : 0, wh = 0xd4d0c8, paw = pat >= 2 ? wh : col, eye = pk([0x8a9a3a, 0xa8882a, 0x6a8a58]); // Fell der Katze: 0 einfarbig, 1 getigert, 2 weiße Brust und Pfoten, 3 dazu weiße Schnauze und Schwanzspitze
@@ -1003,7 +1026,33 @@ export function dress(L) {
     let sitM = null; const parts = g.children.slice(); if (cat) { sitM = prop('p_catst', { h: rr(0.4, 0.45) }); if (sitM) { if (!furSit) { furSit = MATS.fur.map.clone(); furSit.repeat.set(14, 14); furSit.needsUpdate = true; }
         sitM.traverse((m) => { if (!m.isMesh) return; const fm = new THREE.MeshPhysicalMaterial({ map: furSit, color: new THREE.Color(col).multiplyScalar(pat === 1 ? 0.8 : 1), normalMap: m.material.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.92, metalness: 0, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.3, 0.28, 0.25) }); m.material = fm; sitMats.push(fm); });
         sitM.rotation.y = faceYaw('p_catst', sitM, true); sitM.visible = false; g.add(sitM); } }
-    const o = { kind, K, g, head, legs, tail, sitM, parts, idle: 9, x, z, yaw: rr(0, 6), st: 0, t: rr(1, 5), tx: 0, tz: 0, ph: 0, look: 0, lookT: 0, graze: 0, hp: 0, dead: false, fall: 0, side: 1 }; g.position.set(x, 0, z); g.rotation.y = o.yaw; beasts.push(o); return o; };
+    // Laufende Katze: Modell mit Skelett (Gehen, Stehen) statt der berechneten Figur. Fell in der Farbe des Tiers, Brust und Pfoten bei gescheckten Tieren weiß.
+    let mix = null, walk = null; const cm = cat ? catModel() : null;
+    if (cm) { const R = cm.root, box = new THREE.Box3(), nose = new THREE.Vector3(), v = new THREE.Vector3(); let nn = 0, headB = null, pinkM = null;
+      const ft = furCat(pat === 1), coat = new THREE.MeshPhysicalMaterial({ map: ft, bumpMap: ft, bumpScale: 1.2, color: new THREE.Color(col).multiplyScalar(pat === 1 ? 1.15 : 1.25), roughness: 0.92, metalness: 0, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.3, 0.28, 0.25) }), bib = pat >= 2 ? coat.clone() : coat; if (pat >= 2) bib.color.set(0xd8d4cc);
+      const skin = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8a5c58).lerp(new THREE.Color(col), 0.45), roughness: 0.8 }); sitMats.push(coat, skin); if (bib !== coat) sitMats.push(bib);
+      // Maße am bewegten Netz nehmen (die Knochen der Vorlage tragen einen eigenen Maßstab, das ruhende Netz allein sagt nichts über die Größe)
+      R.updateMatrixWorld(true); R.traverse((m) => { if (!m.isMesh) return; const nm = m.material.name; m.material = nm === 'Pink' ? skin : nm === 'White' ? bib : coat; m.castShadow = !!q.shadows; m.receiveShadow = false; m.frustumCulled = false; if (m.skeleton) m.skeleton.update();
+        const pa = m.geometry.attributes.position, sw = m.geometry.attributes.skinWeight, si = m.geometry.attributes.skinIndex, w = {}; for (let i = 0; i < pa.count; i++) { m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld); box.expandByPoint(v); if (nm === 'Pink') { nose.add(v); nn++; for (let j = 0; j < 4; j++) w[si.getComponent(i, j)] = (w[si.getComponent(i, j)] || 0) + sw.getComponent(i, j); } }
+        if (nm === 'Pink') { pinkM = m; headB = m.skeleton.bones[+Object.keys(w).sort((a, bb) => w[bb] - w[a])[0]]; } });
+      const sz = box.getSize(new THREE.Vector3()), L0 = Math.max(sz.x, sz.z), k = 0.5 / L0, ctr = box.getCenter(new THREE.Vector3());
+      // Ohren und Nase (rosa Teilnetz) liegen am Kopf: daraus ergibt sich die Blickrichtung des Modells
+      nose.multiplyScalar(1 / (nn || 1)); let eyes = 0;
+      // Augen: zwei glänzende Kugeln am Kopfknochen. Ihr Platz wird am Modell gesucht: Nasenspitze und Ohren (rosa Teilnetz) geben Höhe und Abstand,
+      // ein Strahl von vorn trifft die Kopfoberfläche, dort sitzt das Auge halb versenkt.
+      if (headB && pinkM) { const f = new THREE.Vector3(nose.x - ctr.x, 0, nose.z - ctr.z).normalize(), sd = new THREE.Vector3(f.z, 0, -f.x), tip = new THREE.Vector3(), earL = new THREE.Vector3(), earR = new THREE.Vector3(); let best = -1e9, nl = 0, nr = 0, earY = 1e9; const pa = pinkM.geometry.attributes.position, pts = [];
+        for (let i = 0; i < pa.count; i++) { const pnt = pinkM.getVertexPosition(i, new THREE.Vector3()).applyMatrix4(pinkM.matrixWorld); pts.push(pnt); const d = pnt.dot(f) - pnt.y * 0.8; if (d > best) { best = d; tip.copy(pnt); } }
+        for (const pnt of pts) { if (pnt.distanceTo(tip) < 0.035 * L0) continue; earY = Math.min(earY, pnt.y); if (pnt.clone().sub(ctr).dot(sd) > 0) { earR.add(pnt); nr++; } else { earL.add(pnt); nl++; } }
+        if (nl && nr) { earL.multiplyScalar(1 / nl); earR.multiplyScalar(1 / nr); const mid = earL.clone().add(earR).multiplyScalar(0.5), half = earL.distanceTo(earR) / 2, ray = new THREE.Raycaster(), skins = []; R.traverse(m => { if (m.isSkinnedMesh) skins.push(m); });
+          const em = new THREE.MeshStandardMaterial({ color: pk([0x8f7c26, 0x6c8434, 0x97701c]), roughness: 0.12, metalness: 0 }), pm = new THREE.MeshStandardMaterial({ color: 0x040404, roughness: 0.15 }); sitMats.push(em, pm);
+          for (const sx of [-1, 1]) { const from = mid.clone().addScaledVector(sd, sx * half * eyeS).addScaledVector(f, 0.3 * L0); from.y = tip.y + (earY - tip.y) * eyeU; ray.set(from, f.clone().negate()); ray.far = 0.5 * L0; const hit = ray.intersectObjects(skins, false)[0]; if (!hit) continue;
+            const out = f.clone().addScaledVector(sd, sx * 0.3).normalize(), r = eyeR * L0, wp = hit.point.clone().addScaledVector(f, -r * 0.62), a0 = headB.worldToLocal(wp.clone()), a1 = headB.worldToLocal(wp.clone().add(out)), e = new THREE.Mesh(TPL_EYE, em), pu = new THREE.Mesh(TPL_EYE, pm);
+            e.position.copy(a0); e.scale.setScalar(r * a1.clone().sub(a0).length()); e.lookAt(a1); pu.scale.set(0.5, 0.5, 0.3); pu.position.set(0, 0, 0.76); e.add(pu); headB.add(e); eyes++; } } }
+      // erst jetzt wird das Modell verschoben und verkleinert: die Augen oben sind im unverschobenen Raum gemessen
+      const yaw0 = -Math.atan2(nose.x - ctr.x, nose.z - ctr.z), W = new THREE.Group(); R.position.set(-ctr.x, -box.min.y, -ctr.z); W.add(R); W.scale.setScalar(k); W.rotation.y = yaw0; W.userData.fit = [+L0.toFixed(3), +sz.y.toFixed(3), eyes];
+      for (const pq of parts) g.remove(pq); parts.length = 0; parts.push(W); g.add(W); if (sitM) { g.remove(sitM); g.add(sitM); }
+      mix = new THREE.AnimationMixer(R); const ci = cm.clips.find(c => /idle/i.test(c.name)), cw = cm.clips.find(c => /walk/i.test(c.name)); if (ci) mix.clipAction(ci).play(); if (cw) { walk = mix.clipAction(cw); walk.play(); walk.setEffectiveWeight(0); } mix.update(Math.random() * 2); }
+    const o = { kind, K, g, head, legs, tail, sitM, parts, mix, walk, ww: 0, idle: 9, x, z, yaw: rr(0, 6), st: 0, t: rr(1, 5), tx: 0, tz: 0, ph: 0, look: 0, lookT: 0, graze: 0, hp: 0, dead: false, fall: 0, side: 1 }; g.position.set(x, 0, z); g.rotation.y = o.yaw; beasts.push(o); return o; };
   if (!low || th === 'forest') { const list = th === 'city' ? ['cat', 'cat'] : th === 'forest' ? ['deer', 'deer', 'fox'] : []; let last = null;
     for (const kind of list) { let c0 = spot(); if (!c0) break; if (kind === 'deer' && last) { const x = last.x + rr(-2.5, 2.5), z = last.z + rr(-2.5, 2.5); if (!L.circleSolid(x, z, 0.6) && Math.hypot(x - last.x, z - last.z) > 1.2) c0 = [x, z]; } const o = beast(kind, c0[0], c0[1]); if (kind === 'deer') last = o; } }
   // Flucht: ein Ziel weg von der Gefahr, das auf gerader Linie frei erreichbar ist
@@ -1016,7 +1065,7 @@ export function dress(L) {
   let cullT = 0, rainT = 0, amb = rand(4, 9), amb2 = rand(2, 5);
   return {
     beams, // Lichtbahnen an Fenstern (für Prüfbilder)
-    counts: { fires: fires.length, parts: [...chunks.values()].reduce((a, g) => a + g.children.length, 0), chunks: chunks.size, rats: rats.length, crows: crows.length, pigeons: pigeons.length, beasts: beasts.length, bats: bats.length, gliders: gliders.length, drips: drips.length, vents: vents.length, sparks: sparkers.length, sway: sway.length, flies: fliesAt.length, puddles: puddles.length },
+    counts: { gaps: gapN, fires: fires.length, parts: [...chunks.values()].reduce((a, g) => a + g.children.length, 0), chunks: chunks.size, rats: rats.length, crows: crows.length, pigeons: pigeons.length, beasts: beasts.length, bats: bats.length, gliders: gliders.length, drips: drips.length, vents: vents.length, sparks: sparkers.length, sway: sway.length, flies: fliesAt.length, puddles: puddles.length },
     // Lärm (Schüsse, Explosionen) schreckt Tiere auf
     animals: { flocks, pigeons, beasts, bats, gliders, rats },
     // Druckwelle: kleine Tiere im Kern sterben, alle anderen flüchten
@@ -1051,6 +1100,7 @@ export function dress(L) {
     update(dt) {
       const t = G.time, pl = G.player.pos;
       cullT -= dt; if (cullT <= 0) { cullT = 0.3; for (const g of chunks.values()) g.visible = Math.hypot(g.userData.x - pl.x, g.userData.z - pl.z) < FAR; for (const g of scanG.values()) g.visible = Math.hypot(g.userData.x - pl.x, g.userData.z - pl.z) < 85 + 21; }
+      for (let i = 0; i < 4; i++) M['bl' + i].color.setScalar(beacon(t, i) ? 1 : 0.025);
       M.addA.color.setScalar(Math.sin(t * 6.5) > -0.3 ? 1 : 0.15); M.addB.color.setScalar(((Math.floor(t * 3.7) * 7919) % 7) > 1 ? 1 : 0.3); M.addC.color.setScalar(0.85 + 0.15 * Math.sin(t * 0.7) * Math.sin(t * 1.9));
       M.grass.userData.t.value = t; if (flies) { flies.material.uniforms.uT.value = t; flies.material.uniforms.uS.value = (G.renderSize || [0, G.renderer.domElement.height])[1]; }
       for (const o of sway) { o.g.rotation.x = Math.sin(t * o.w + o.ph) * o.a; o.g.rotation.z = Math.cos(t * o.w * 0.83 + o.ph) * o.a * 0.7; }
@@ -1114,6 +1164,7 @@ export function dress(L) {
       // Katzen, Fuchs, Rehe: stehen, sehen sich um, äsen, schlendern, flüchten
       for (const o of beasts) { const g = o.g, K = o.K, hd = o.head, lg = o.legs;
         if (o.sitM) { o.idle = o.st === 0 && !o.dead ? o.idle + dt : 0; const sit = o.idle > 1.2; if (sit !== o.sitM.visible) { o.sitM.visible = sit; for (const q of o.parts) q.visible = !sit; } }
+        if (o.mix && !o.dead && g.visible) { const mv = o.st !== 0, sp0 = mv ? (o.st === 1 ? K.sp : K.sp * 0.15) : 0; o.ww += ((mv ? 1 : 0) - o.ww) * Math.min(1, dt * 8); if (o.walk) { o.walk.setEffectiveWeight(o.ww); o.walk.timeScale = clamp(sp0 / 0.34, 0.8, 4.2); } o.mix.update(dt); } // Schrittfolge im Tempo der Fortbewegung; auf der Flucht so schnell, wie die Gehbewegung es hergibt
         if (o.dead) { if (o.fall < 1) { o.fall = Math.min(1, o.fall + dt * 2.6); const e = o.fall * o.fall; g.rotation.set(0, o.yaw, e * 1.5 * o.side); g.position.y = e * K.w * 0.95; for (let i = 0; i < 4; i++) lg[i].rotation.x = (i < 2 ? 0.35 : -0.3) * e; hd.rotation.set(0.3 * e, 0, 0); } continue; }
         const dd = Math.hypot(o.x - pl.x, o.z - pl.z); if (dd > 60) { g.visible = false; continue; } g.visible = true; let sp = 0, gx = 0;
         if (o.st === 0) { o.t -= dt; o.graze -= dt; if (dd < K.R) bolt(o, pl.x, pl.z); else if (o.t <= 0) { o.t = rand(2.5, 7); o.lookT = rand(-0.9, 0.9); if (Math.random() < 0.5) { const a = rand(6.28), d = rand(1.5, 4), tx = o.x + Math.sin(a) * d, tz = o.z + Math.cos(a) * d; if (!L.circleSolid(tx, tz, K.r + 0.1) && !pit(tx, tz) && L.los(o.x, o.z, tx, tz)) { o.tx = tx; o.tz = tz; o.st = 2; } } else if (o.kind === 'deer') o.graze = rand(2, 4.5); } }

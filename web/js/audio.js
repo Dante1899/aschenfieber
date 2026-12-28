@@ -410,12 +410,12 @@ export const Audio = {
   // Schritt: dumpfer Absatz und kurzes Abrollen der Sohle, nur aus Rauschen und ohne Tonhöhenfahrt – jeder Schritt klingt etwas anders
   step(surface, run) {
     if (!this.ready) return; const t = now(), k = rand(0.86, 1.16), d = bus(0.14, (run ? 2.2 : 1.6) * rand(0.8, 1.1));
-    const F = { tile: ['fs_con', 1.12, 240], concrete: ['fs_con', 0.95, 200], metal: ['fs_con', 1.05, 260], dirt: ['fs_grass', 1, 150] }[surface] || ['fs_con', 1, 220];
+    const F = { tile: ['fs_con', 1.12, 240], concrete: ['fs_con', 0.95, 200], metal: ['fs_con', 1.0, 215], dirt: ['fs_grass', 1, 150] }[surface] || ['fs_con', 1, 220];
     if (surface === 'water' && GRP['splash_']) { smp(one('splash_'), { t, rate: rand(1.1, 1.4), gain: 0.17, dest: d }); return; }
     if (surface !== 'water' && GRP[F[0]]) { // Aufnahme eines Schritts, darunter ein kurzer dumpfer Absatz für das Gewicht
       smp(one(F[0]), { t, rate: F[1] * k, gain: 0.25, dest: d }); noise(t, 0.05, { f: F[2] * k, q: 0.5, gain: 0.3, dest: d, a: 0.004 });
       if (surface === 'dirt' && GRP['fs_dirt']) smp(one('fs_dirt'), { t: t + 0.01, rate: k, gain: 0.1, dest: d });
-      if (surface === 'metal' && GRP['im_metl']) smp(one('im_metl'), { t, rate: 0.6 * k, gain: 0.035, dest: d });
+      // Laborboden ('metal') ist ein versiegelter, harter Boden: ein trockener Schritt ohne Blechklang. Der früher mitgespielte, tiefer gestimmte Metalleinschlag klang bei jedem Schritt wie ein Schlag auf Blech.
       return; }
     if (surface === 'water') { noise(t, 0.22, { type: 'bandpass', f: 1300 * k, f2: 500, q: 0.8, gain: 0.3, dest: d, a: 0.02 }); noise(t, 0.1, { f: 400, gain: 0.25, dest: d, a: 0.01 }); return; }
     const S = { tile: [300, 0.8, 2500, 0.1], concrete: [240, 0.9, 1800, 0.075], metal: [330, 0.7, 3100, 0.09], dirt: [190, 0.8, 950, 0.13] }[surface] || [260, 0.85, 1900, 0.08];

@@ -16,7 +16,9 @@ const TYPES = {
 };
 // Farben der abgerissenen Glieder je Figur (Ärmel oder nackter Arm, Hosenbein) und wie stark ein Kaliber Gliedmaßen zusetzt
 const CLOTH = { scrubs: [0x8f957f, 0x2f8a5e], doctor: [0xd6d2c2, 0x3a3d44], nurse: [0x8f957f, 0x8fa9b0], patient: [0x8f957f, 0x4a5a70], runner: [0x8f957f, 0x8f957f], spitter: [0xb9c29a, 0x33352f], brute: [0xd2cdbd, 0x4e5f78], none: [0x8f957f, 0x55504a] };
-const LIMBW = { magnum: 3, shotgun: 1.7, rifle: 1.25, knife: 1.4 };
+const LIMBW = { magnum: 3, shotgun: 1.7, rifle: 1.5, knife: 1.4, pistol: 1.3, smg: 1.3 };
+// Wunden je Kaliber: Radius der Wunde in Metern, Anteil der Rumpftreffer mit Durchschuss und dessen Radius, Anteil der Treffer, die Fleisch herausreißen
+const WOUND = { pistol: [0.052, 0.068, 0.3, 0.034, 0.5], smg: [0.046, 0.06, 0.22, 0.03, 0.4], rifle: [0.058, 0.074, 1, 0.046, 0.8], magnum: [0.075, 0.095, 1, 0.075, 1], shotgun: [0.065, 0.085, 0, 0.098, 0.3] };
 const V3 = new THREE.Vector3(), UP = { x: 0, y: 1, z: 0 };
 const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Zax = new THREE.Vector3(0, 0, 1), dropped = [];
 // ---------- Bewegung ----------
@@ -336,27 +338,29 @@ export const En = {
     }
     const mult = zone === 'head' ? T.head : zone === 'leg' ? 0.75 : zone === 'weak' ? 1.7 : isArm ? 0.6 : 1, total = dmg * mult;
     e.hp -= total; if (!e.active) e.activate(true);
-    if (e.hole) e.hole.G.value = Math.min(1, e.hole.G.value + Math.min(total, 120) / e.maxHp * 0.5); // je schwerer verletzt, desto blutiger der ganze Körper
+    if (e.hole) e.hole.G.value = Math.min(1, e.hole.G.value + Math.min(total, 120) / e.maxHp * 0.8); // je schwerer verletzt, desto blutiger der ganze Körper
     e.stag = Math.max(e.stag, clamp(total / (T.hp * (big ? 1.5 : 0.35)), 0, zone === 'leg' ? 0.6 : 0.45)); const kb = clamp(total / 40, 0, 3.5) * (big ? 0.15 : 1); e.kx += dir.x * kb; e.kz += dir.z * kb;
     { // Der Körper gibt dem Treffer nach: Rumpf schlägt zurück und verdreht sich um die getroffene Seite, der Kopf schnappt, das Bein knickt ein
       const f = dir.x * sy + dir.z * cy, sd = dir.x * cy - dir.z * sy, lx = clamp(lxr, -1, 1), pw = clamp(total / (T.hp * (big ? 1.2 : 0.3)), 0.25, 1.6) * (big ? 0.5 : 1), F = e.fl;
       F.pv += f * pw * 4.4; F.tv += -lx * f * pw * 5; F.rv += -sd * pw * 2.4; F.hv += f * pw * (zone === 'head' ? 7 : 2.5); if (zone === 'leg') F.kv += pw * 1.8;
     }
     if (src !== 'explosion') {
-      V2.set(-dir.x, 0.3, -dir.z); FX.blood(point, V2, zone === 'head' ? 18 : 11, 0.9); if (Math.random() < 0.6) FX.wallSplat(point, dir); Audio.impact(point, 'flesh');
-      // Schwere Kaliber reißen Fleisch heraus, das hinter dem Körper davonfliegt
-      if (heavy && e.root.visible && Math.random() < (src === 'shotgun' ? 0.3 : src === 'magnum' ? 1 : 0.45)) { V.copy(point).addScaledVector(dir, 0.25); FX.gibs(V, src === 'magnum' ? 3 : 1, 2.8, dir, 0.55); }
+      const W = WOUND[src];
+      V2.set(-dir.x, 0.3, -dir.z); FX.blood(point, V2, zone === 'head' ? 22 : 15, 1.0); if (Math.random() < 0.85) FX.wallSplat(point, dir); Audio.impact(point, 'flesh');
+      // Jedes Geschoss tritt hinten wieder aus: Blut spritzt in Schussrichtung, und es reißt Fleisch heraus, das hinter dem Körper davonfliegt (schwere Kaliber öfter und mehr)
+      if (W && e.root.visible) { V.copy(point).addScaledVector(dir, 0.3); V2.set(dir.x, 0.15, dir.z); if (src !== 'shotgun') FX.blood(V, V2, heavy ? 14 : 9, 1.3);
+        if (Math.random() < W[4]) FX.gibs(V, src === 'magnum' ? 3 : src === 'rifle' ? 2 : 1, 2.8, dir, 0.55); }
     }
     // Schwere Kaliber schlagen durch: ein Loch im Rumpf, durch das man hindurchsieht. Schrot erst, wenn mehrere Kugeln derselben Ladung sitzen.
     let holed = false;
     if (zone === 'body' && e.root.visible) {
       const addHole = (e, p, d, r) => (e.sk ? skinWound(e, p, d, 'body', r, true) : holeIn(e, p, d, r));
-      if (src === 'magnum') holed = addHole(e, point, dir, 0.075);
-      else if (src === 'rifle') holed = Math.random() < 0.6 && addHole(e, point, dir, 0.036);
+      const W = WOUND[src]; // auch kleine Kaliber schlagen manchmal glatt durch; trifft ein weiterer Schuss dieselbe Stelle, reißt das Loch weiter auf
+      if (W && src !== 'shotgun') holed = Math.random() < W[2] && addHole(e, point, dir, W[3]);
       else if (src === 'shotgun') { if (e.pelT !== G.time) { e.pelT = G.time; e.pelN = 0; } if (++e.pelN === 3) holed = addHole(e, point, dir, 0.098); }
       if (holed) { V.copy(point).addScaledVector(dir, 0.4); V2.set(dir.x, 0.12, dir.z); FX.blood(V, V2, 18, 1.5); FX.wallSplat(point, dir); Audio.splat(point); }
     }
-    if (src !== 'explosion' && src !== 'knife' && !holed) this.wound(e, point, zone, src === 'shotgun' || src === 'magnum', dir);
+    if (src !== 'explosion' && src !== 'knife' && !holed) this.wound(e, point, zone, src, dir);
     if (zone === 'weak') FX.ember(point);
     if (limb) { limb.dmg = (limb.dmg || 0) + dmg * (LIMBW[src] || 1); if (limb.dmg >= (isArm ? e.armHp : e.legHp)) this.dismember(e, limb, isArm, dir, src, e.hp <= 0); }
     if (e.type === 'boss') G.ui.bossHp(clamp(e.hp / e.maxHp, 0, 1));
@@ -496,7 +500,7 @@ export const En = {
       }
     }
   },
-  wound(e, point, zone, big, dir) { if (e.sk) skinWound(e, point, dir || V2.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).negate(), zone === 'weak' ? 'body' : zone, big ? rand(0.055, 0.075) : rand(0.03, 0.042), false); else addWound(e, point, zone, big); },
+  wound(e, point, zone, src, dir) { const W = WOUND[src] || WOUND.pistol, big = src === 'shotgun' || src === 'magnum'; if (e.sk) skinWound(e, point, dir || V2.set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).negate(), zone === 'weak' ? 'body' : zone, rand(W[0], W[1]) * (zone === 'head' ? 0.75 : zone === 'leg' ? 0.8 : 1), false); else addWound(e, point, zone, big); },
   // Druckwelle: Schaden fällt mit dem Abstand; hinter einer Wand kommt nur ein Bruchteil an. Gibt die Zahl der Getöteten zurück.
   explode(pos, radius, dmg) {
     let kills = 0; const L = G.level;

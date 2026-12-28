@@ -77,7 +77,7 @@ const FinalShader = {
         // Waagerechte Lichtstreifen an sehr hellen Stellen (Mündungsfeuer, Flammen, Lampen), wie bei einem anamorphen Objektiv
         if (uStreak > 0.001) { vec3 st = vec3(0.0); float w = 0.0; for (int i = 1; i <= 7; i++) { float o = float(i) * float(i) * 0.0034, k = 1.0 - float(i) / 8.0; st += (max(texture2D(tDiffuse, uv + vec2(o, 0.0)).rgb - uThr, 0.0) + max(texture2D(tDiffuse, uv - vec2(o, 0.0)).rgb - uThr, 0.0)) * k; w += 2.0 * k; } col += min(st / w, vec3(4.0)) * uStreak * vec3(0.7, 0.9, 1.3); }
         // Lichtstrahlen: helle Stellen nahe der Sonne strahlen zum Betrachter hin aus; Baumkronen und Dachkanten werfen Schattenstreifen hinein. Die Abtastung ist je Bildpunkt versetzt, damit keine Stufen entstehen
-        if (uSun.z > 0.001) { float jit = fract(sin(dot(vUv * uRes, vec2(12.9898, 78.233))) * 43758.5453); vec2 stp = (uSun.xy - uv) / 24.0 * 0.94, p = uv + stp * (jit - 0.5); vec3 acc = vec3(0.0); float dec = 1.0; for (int i = 0; i < 24; i++) { p += stp; vec3 s = texture2D(tDiffuse, p).rgb; float l = dot(s, vec3(0.3, 0.59, 0.11)); acc += min(s, vec3(6.0)) * smoothstep(uSunT, uSunT * 1.8, l) * smoothstep(0.46, 0.0, length((p - uSun.xy) * asp)) * dec; dec *= 0.965; } col += acc / 24.0 * uSun.z * uSunCol; }
+        if (uSun.z > 0.001) { float jit = fract(52.9829189 * fract(dot(floor(vUv * uRes), vec2(0.06711056, 0.00583715)))); vec2 stp = (uSun.xy - uv) / 40.0 * 0.94, p = uv + stp * (jit - 0.5); vec3 acc = vec3(0.0); float dec = 1.0; for (int i = 0; i < 40; i++) { p += stp; vec3 s = texture2D(tDiffuse, p).rgb; float l = dot(s, vec3(0.3, 0.59, 0.11)); acc += min(s, vec3(6.0)) * smoothstep(uSunT, uSunT * 1.8, l) * smoothstep(0.46, 0.0, length((p - uSun.xy) * asp)) * dec; dec *= 0.979; } col += acc / 40.0 * uSun.z * uSunCol; }
         // Linsenreflexe gegenüber der Lichtquelle, nur wenn sie selbst im Bild zu sehen ist
         if (uFlare > 0.001) { vec2 g = 0.5 - uSun.xy; float f = 0.0, sv = smoothstep(uSunT * 1.6, uSunT * 3.2, dot(texture2D(tDiffuse, clamp(uSun.xy, 0.0, 1.0)).rgb, vec3(0.3, 0.59, 0.11))); f += smoothstep(0.09, 0.0, length((uv - (0.5 + g * 0.45)) * asp)) * 0.5; f += smoothstep(0.045, 0.0, length((uv - (0.5 + g * 0.8)) * asp)) * 0.8; f += smoothstep(0.16, 0.06, length((uv - (0.5 + g * 1.5)) * asp)) * 0.22; f += smoothstep(0.03, 0.0, length((uv - (0.5 - g * 0.35)) * asp)) * 0.7; col += uSunCol * f * uFlare * sv * 0.16; }
       }
@@ -225,7 +225,7 @@ function loadLevel(index) {
   G.wScene.environment = scene.environment;
   L.updateFlow(player.pos.x, player.pos.z); G.tension = 0; G.time = 0; G.shake = 0;
   snapshot = { w: Weapons.snapshot(), hp: player.hp, med: player.medkits };
-  UI.objective(L.objective); Weapons.show(); UI.frame(0); resetInput();
+  UI.objective(L.objective); L.tasks.refresh(false); UI.task(null); Weapons.show(); UI.frame(0); resetInput();
   player.update(0.016); needsRender = true; fade = 0; fadeTarget = 1; prewarm();
 }
 
@@ -274,7 +274,7 @@ function cineFx(U, L, dt) {
     const T = L.theme, day = !!T.day, dusk = !!T.dusk; CV.copy(camera.position).addScaledVector(L.sunDir, 100).project(camera); // innerhalb der Sichtweite der Kamera, sonst gilt der Punkt als verdeckt
     if (CV.z < 1) { const sx = CV.x * 0.5 + 0.5, sy = CV.y * 0.5 + 0.5, edge = Math.max(Math.abs(CV.x), Math.abs(CV.y)), fade = 1 - clamp((edge - 0.85) / 0.5, 0, 1); S.x = sx; S.y = sy;
       sunT -= dt; if (sunT <= 0) { sunT = 0.12; sunVis = L.raycast(camera.position, L.sunDir, 300) ? 0 : 1; }
-      rays = fade * (day ? 0.34 : dusk ? 0.95 : 0); flare = fade * sunVis * (day ? 0.9 : dusk ? 1 : 0); // nachts steht der Mond als Bild am Himmel, nicht in Richtung des Lichts
+      rays = fade * (day ? 0.34 : dusk ? 0.6 : 0); flare = fade * sunVis * (day ? 0.9 : dusk ? 1 : 0); // nachts steht der Mond als Bild am Himmel, nicht in Richtung des Lichts
       U.uSunT.value = day ? 1.15 : dusk ? 0.42 : 0.3; U.uSunCol.value.setRGB(...(day ? [1, 0.93, 0.8] : dusk ? [1, 0.62, 0.34] : [0.6, 0.7, 1])); }
   }
   S.z = damp(S.z, rays, 6, dt); U.uFlare.value = damp(U.uFlare.value, flare, 5, dt);
@@ -329,7 +329,8 @@ function loop(tms) {
     if (consume('interact') && it) {
       if (it.kind === 'note') { it.n.read = true; UI.note(L.def.notes[it.n.i] || L.def.notes[0]); G.mode = 'note'; releaseLock(); UI.show('note'); Audio.pickup('ammo'); }
       else if (it.kind === 'exit') { completeLevel(); return; }
-      else { UI.toast('Erst muss Probandin Null sterben.', 'warn'); Audio.deny(); }
+      else if (it.kind === 'task') it.run();
+      else { UI.toast(it.msg || 'Erst muss Probandin Null sterben.', 'warn'); Audio.deny(); }
     }
     const f = camera.getWorldDirection(FWD); Audio.listener(camera.position, f.x, f.y, f.z); Audio.update(dt, player.hp, G.bossFight);
     UI.frame(dt);

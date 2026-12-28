@@ -235,7 +235,7 @@ export const Weapons = {
       }
       if (!stopped && wall) {
         P.set(wall.x, wall.y, wall.z); Nn.set(wall.nx, wall.ny, wall.nz);
-        const kind = wall.surf ? wall.surf : wall.prop ? ({ barrel: 'metal', crate: 'wood', tree: 'wood', table: 'metal', post: 'metal' }[wall.prop.kind] || 'stone') : wall.kind === 'door' ? (L.theme.door === 'wood' ? 'wood' : 'metal') : (wall.kind === 'floor' && L.theme.step === 'dirt') ? 'dirt' : L.theme.metal ? 'metal' : 'stone';
+        const kind = wall.surf ? wall.surf : wall.prop ? ({ barrel: 'metal', crate: 'wood', tree: 'wood', table: 'metal', post: 'metal', nest: 'dirt' }[wall.prop.kind] || 'stone') : wall.kind === 'door' ? (L.theme.door === 'wood' ? 'wood' : 'metal') : (wall.kind === 'floor' && L.theme.step === 'dirt') ? 'dirt' : L.theme.metal ? 'metal' : 'stone';
         const hole = FX.impact(P, Nn, kind), pr = wall.prop; if (!sndDone) { sndDone = true; Audio.impact(P, kind === 'glass' ? 'glass' : kind === 'car' ? 'car' : kind === 'metal' ? 'metal' : kind === 'wood' ? 'wood' : 'stone'); }
         // Das Loch gehört zum Gegenstand: an der Tür fährt es mit, an Kiste und Tonne verschwindet es mit ihnen
         if (hole) { if (wall.door) wall.door.slab.attach(hole); else if (pr && pr.meshes && pr.hp > 0) { hole.userData.owner = pr; (pr.decals || (pr.decals = [])).push(hole); if (pr.decals.length > 40) pr.decals.shift(); } }

@@ -36,4 +36,5 @@ const prims = mesh.listPrimitives(); prims.forEach((p, mi) => { const idx = [], 
   p.setAttribute('POSITION', acc('VEC3', new Float32Array(P))).setAttribute('NORMAL', acc('VEC3', new Float32Array(Nn))).setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(U))).setAttribute('JOINTS_0', acc('VEC4', new Uint16Array(J))).setAttribute('WEIGHTS_0', acc('VEC4', new Float32Array(W))).setIndices(acc('SCALAR', new Uint16Array(idx)));
   console.log('Teilnetz', mats[mi].getName(), idx.length / 3, 'Dreiecke,', map.size, 'Punkte'); });
 for (const a of R.listAnimations()) a.setName(a.getName().replace(/^.*\|/, '').toLowerCase());
-await doc.transform(prune()); await io.write(out, doc); console.log('geschrieben:', out);
+// keepAttributes: die Texturkoordinaten bleiben, auch wenn die Vorlage kein Bild trägt
+await doc.transform(prune({ keepAttributes: true })); await io.write(out, doc); console.log('geschrieben:', out);

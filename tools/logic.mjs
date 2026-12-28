@@ -63,6 +63,10 @@ ok('Zerfetzen: Leiche lässt sich zerschießen', gore.corpse, JSON.stringify(gor
 ok('Ausstattung vorhanden', await page.evaluate(() => { const c = window.__game.G.level.dress.counts; return c.parts > 20 && c.rats > 0; }));
 
 // Kapitel 1, Schlossplatz: Ausstattung, Karte am Sanitätszelt löst Hinterhalt aus, Schlosstor öffnet sich, Ausgang im Schlosshof beendet das Kapitel
+// Hilfen für die Aufgaben über die Schlüsselkarten hinaus (tasks.js)
+const near = (o, d = 1.3) => page.evaluate(([x, z, d]) => { const p = window.__game.G.player; p.pos.set(x + d, 0, z); p.yaw = Math.PI / 2; }, [o.x, o.z, d]);
+const task0 = () => page.evaluate(() => { const L = window.__game.G.level, t = L.tasks.list[0], P = (a) => (a || []).map(o => ({ x: o.x, z: o.z })); return { type: t.type, n: t.n, total: t.total, on: t.on, done: t.done, items: P(t.items), st: t.st ? { x: t.st.x, z: t.st.z } : null, v: P(t.v), nests: P(t.nests), zone: t.zone ? { x: t.zone.x, z: t.zone.z } : null, goal: (L.goal() || {}).label, lock: L.tasks.lock(), frei: [...(t.items || []), ...(t.v || []), ...(t.nests || []), ...(t.st ? [t.st] : []), ...(t.zone ? [t.zone] : [])].every(o => !L.navBlocked(Math.floor(o.x / 3), Math.floor(o.z / 3))), zeile: document.getElementById('obj-task').textContent }; });
+const pressE = async () => { await page.waitForTimeout(500); await page.keyboard.press('KeyE'); await page.waitForTimeout(400); };
 const tp = (ch) => page.evaluate((ch) => { const { G } = window.__game, L = G.level; for (let r = 0; r < L.h; r++) for (let c = 0; c < L.w; c++) if (L.def.map[r][c] === ch) { G.player.pos.set((c + 0.5) * 3, 0, (r + 0.5) * 3); return true; } return false; }, ch);
 ok('Kapitel 1 ist der Schlossplatz', await page.evaluate(() => window.__game.G.level.def.id === 'city'));
 await page.evaluate(() => { const W = window.__game.Weapons; W.state.shotgun.owned = false; window.__game.G.player.hp = 1e6; });
@@ -76,11 +80,40 @@ ok('Schlossplatz: Ausstattung, Start frei, Karte und Tor erreichbar', city.fires
   ok('Flammen: Brände und Explosion zeigen die Bildfolgen der Feuersimulation', f.fl >= 2 && f.mit === f.fl && f.boom >= 1 && f.hitze >= 1, JSON.stringify(f)); }
 { const r = await page.evaluate(() => { let col = 0; window.__game.G.scene.traverse(o => { const u = o.isMesh && o.visible && o.material && o.material.uniforms; if (u && u.uDens && u.uDens.value > 0.05) col++; }); return { col }; });
   ok('Rauchsäule über dem brennenden Wrack', r.col >= 1, JSON.stringify(r)); }
+// Blaulicht: Doppelblitz im Wechsel der Balkenhälften, dazu eine blaue Lichtquelle je Einsatzwagen, die im selben Takt blitzt
+{ const r = await page.evaluate(async () => { const g = window.__game, G = g.G, L = G.level, bl = L.lamps.filter(l => l.blue); if (!bl.length) return { n: 0 }; const seen = new Set(), vs = new Set();
+    for (let i = 0; i < 80 && !(seen.size > 2 && vs.size > 1); i++) { await new Promise(r => setTimeout(r, 60)); const u = (G.time * (bl[0].blue > 1 ? 1.37 : 1.6)) % 1; seen.add(u < 0.1 || (u > 0.2 && u < 0.3) ? 'L' : u > 0.5 && (u < 0.6 || (u > 0.7 && u < 0.8)) ? 'R' : '-'); vs.add(bl[0].v > 0.5 ? 1 : 0); }
+    return { n: bl.length, phasen: [...seen].sort().join(''), hellDunkel: vs.size, farbe: bl[0].color.toString(16) }; });
+  ok('Blaulicht: Balkenhälften blitzen im Wechsel, die Lichtquelle blitzt mit', r.n === 0 || (r.phasen.includes('-') && r.phasen.length >= 2 && r.hellDunkel === 2), JSON.stringify(r)); }
+// Springen: ein niedriges Hindernis hält am Boden auf, im Sprung kommt man darüber hinweg oder landet darauf; ein Auto bleibt ein Hindernis
+{ const r = await page.evaluate(() => { const L = window.__game.G.level, free = (p, d) => !L.circleSolid(p.x - d, p.z, 0.36) && !L.circleSolid(p.x, p.z, 0.36) && !L.circleSolid(p.x + d, p.z, 0.36) && !L.props.some(q => q !== p && q.solid && Math.hypot(q.x - p.x, q.z - p.z) < q.r + p.r + 1.2);
+    const low = L.props.find(p => p.solid && p.kind !== 'crate' && p.kind !== 'tree' && !p.car && p.h >= 0.5 && p.h <= 1.0 && free(p, p.r + 0.8)), car = L.props.find(p => p.car && p.solid); if (!low) return { low: false };
+    const run = (p, y) => { const q = { x: p.x - p.r - 0.8, z: p.z }; for (let i = 0; i < 90; i++) L.moveCircle(q, 0.04, 0, 0.36, y); return +(q.x - p.x).toFixed(2); };
+    return { low: true, h: low.h, boden: run(low, 0), sprung: run(low, low.h), stand: L.groundAt(low.x, low.z, low.h), standBoden: L.groundAt(low.x, low.z, 0), auto: car ? L.groundAt(car.x, car.z, 1.08) : 0 }; });
+  ok('Springen: niedrige Hindernisse lassen sich überspringen und betreten, Autos nicht', r.low && r.boden < -0.3 && r.sprung > 0.3 && r.stand === r.h && r.standBoden === 0 && r.auto === 0, JSON.stringify(r)); }
+// Radar: zeigt erst auf die Schlüsselkarte, gezeichnet wird in die Anzeige oben rechts
+{ const r = await page.evaluate(async () => { const G = window.__game.G, L = G.level, g = L.goal(), k = L.pickups.find(p => p.ch === 'x' && !p.taken); await new Promise(r => setTimeout(r, 400)); const cv = document.getElementById('radar-cv'), d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 0) n++;
+    return { ziel: g && g.label, aufKarte: !!(g && k && g.x === k.x && g.z === k.z), gezeichnet: n, text: document.getElementById('radar-goal').textContent, ort: document.getElementById('radar-pos').textContent }; });
+  ok('Radar: Ziel ist die Schlüsselkarte, Anzeige mit Entfernung und Standort', r.aufKarte && r.gezeichnet > 20000 && / m$/.test(r.text) && /^X -?\d+ · Y -?\d+$/.test(r.ort), JSON.stringify(r)); }
+// Wunden kleiner Kaliber: fünf Pistolentreffer in den Rumpf hinterlassen große Wunden (Krater) oder Durchschüsse
+{ const r = await page.evaluate(() => { const g = window.__game, G = g.G, pl = G.player, e = G.en.spawn('shambler', pl.pos.x + 3, pl.pos.z + 3, { active: true }); if (!e.hole || !e.sk) { G.scene.remove(e.root); G.enemies.splice(G.enemies.indexOf(e), 1); return { skip: true }; }
+    e.hp = e.maxHp = 1e6; const P = pl.pos.clone(), D = pl.pos.clone().set(Math.sin(e.yaw), 0, Math.cos(e.yaw)).negate(), g0 = e.hole.G.value;
+    for (let i = 0; i < 5; i++) { P.set(e.pos.x - D.x * 0.2 + (i - 2) * 0.05 * D.z, 1.05 + i * 0.07, e.pos.z - D.z * 0.2 - (i - 2) * 0.05 * D.x); g.En.damage(e, 27, 'body', D, P, 'pistol'); }
+    const H = e.hole, sc = e.body.scale.x, w = H.A.slice(4).filter(a => a.w > 0).map(a => +(a.w * sc).toFixed(3)), res = { wunden: w.length, loecher: H.n, groesste: Math.max(0, ...w), blut: +(H.G.value - g0).toFixed(3) };
+    G.scene.remove(e.root); G.enemies.splice(G.enemies.indexOf(e), 1); return res; });
+  ok('Wunden: Pistolentreffer reißen große Wunden oder Durchschüsse', r.skip || (r.wunden + r.loecher >= 3 && (r.groesste >= 0.045 || r.loecher >= 3)), JSON.stringify(r)); }
+// Laufende Katze: Modell mit Skelett; beim Gehen läuft die Schrittfolge, im Sitzen ist nur die sitzende Figur zu sehen.
+// Tiere bewegen sich nur in der Nähe des Spielers: er wird für die Dauer der Prüfung neben die Katze gestellt. Die Spielzeit läuft im Test langsamer als die Uhr, deshalb wird auf den Zustand gewartet statt auf eine feste Zeit.
+{ const t = await page.evaluate(async () => { const G = window.__game.G, A = G.level.dress.animals, pl = G.player, c = A.beasts.find(o => o.kind === 'cat' && !o.dead); if (!c) return { katzen: 0 }; const R0 = c.K.R, px = pl.pos.x, pz = pl.pos.z, near = () => { pl.pos.x = c.x + 9; pl.pos.z = c.z + 9; }; c.K.R = 0; near();
+    let bones = 0, skin = 0, eyes = 0; c.parts[0].traverse(m => { if (m.isBone) bones++; if (m.isSkinnedMesh) skin += m.geometry.index.count / 3; else if (m.isMesh && m.parent.isBone) eyes++; });
+    c.st = 2; c.tx = c.x + Math.sin(c.yaw) * 6; c.tz = c.z + Math.cos(c.yaw) * 6; const x0 = c.x, z0 = c.z; for (let i = 0; i < 150 && !(c.ww > 0.8 && Math.hypot(c.x - x0, c.z - z0) > 0.05); i++) { await new Promise(r => setTimeout(r, 100)); near(); c.st = 2; } const geht = { w: +c.ww.toFixed(2), sicht: c.parts[0].visible, sitz: c.sitM ? c.sitM.visible : false, weg: +Math.hypot(c.x - x0, c.z - z0).toFixed(2) };
+    c.st = 0; c.t = 99; for (let i = 0; i < 200 && !(c.sitM && c.sitM.visible); i++) await new Promise(r => setTimeout(r, 100)); const ruht = { sicht: c.parts[0].visible, sitz: c.sitM ? c.sitM.visible : null }; c.K.R = R0; pl.pos.x = px; pl.pos.z = pz; return { katzen: 1, mix: !!c.mix, bones, skin, eyes, geht, ruht }; });
+  ok('Katze: läuft als Modell mit Skelett und Schrittfolge, setzt sich in Ruhe hin', t.katzen === 0 || (t.mix && t.bones >= 20 && t.skin > 5000 && t.eyes === 2 && t.geht.w > 0.8 && t.geht.sicht && !t.geht.sitz && t.geht.weg > 0.02 && !t.ruht.sicht && t.ruht.sitz !== false), JSON.stringify(t)); }
 // Springen: Leertaste hebt ab, ohne zu schießen; im Sprung lässt sich eine Kiste erklimmen, vom Boden aus nicht
 const jump = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, L = G.level, s0 = G.stats.shots; let top = 0;
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));
   const t0 = performance.now(); let left = false; while (performance.now() - t0 < 15000) { top = Math.max(top, pl.y); if (pl.y > 0.05) left = true; if (left && pl.y === 0 && !pl.air) break; await new Promise(r => setTimeout(r, 30)); }
-  const c = L.props.find(p => p.kind === 'crate' && p.solid), a = { x: c.x + 1.3, z: c.z }, b = { x: c.x + 1.3, z: c.z }; for (let i = 0; i < 26; i++) { L.moveCircle(a, -0.05, 0, 0.35, 0); L.moveCircle(b, -0.05, 0, 0.35, c.h); }
+  const c = L.props.find(p => p.kind === 'crate' && p.solid && p.h <= 1.1), a = { x: c.x + 1.3, z: c.z }, b = { x: c.x + 1.3, z: c.z }; for (let i = 0; i < 26; i++) { L.moveCircle(a, -0.05, 0, 0.35, 0); L.moveCircle(b, -0.05, 0, 0.35, c.h); }
   return { top: +top.toFixed(2), y: pl.y, shots: G.stats.shots - s0, vomBoden: +(a.x - c.x).toFixed(2), imSprung: +(b.x - c.x).toFixed(2), stand: [L.groundAt(c.x, c.z, 0), L.groundAt(c.x, c.z, c.h)], h: c.h }; });
 ok('Springen: abheben, landen, Kiste nur im Sprung zu erklimmen', jump.top > 0.85 && jump.top < 1.3 && jump.y === 0 && jump.shots === 0 && jump.vomBoden > 0.9 && jump.imSprung < 0.3 && jump.stand[0] === 0 && jump.stand[1] === jump.h, JSON.stringify(jump));
 // Aufgewirbelter Staub: Schritte beim Sprint, Landung nach dem Sprung, Schritte und Sturz eines Gegners, Mündungsknall dicht über dem Boden
@@ -208,6 +241,14 @@ await tp('x'); await wait(() => window.__game.G.player.keys.has('x')); await wai
 const amb = await page.evaluate(() => ({ n: window.__game.En.alive(), obj: window.__game.G.level.objective }));
 ok('Schlossplatz: Karte aufgenommen, Hinterhalt gestartet', amb.n >= 3 && amb.obj === 'Öffne das Schlosstor', JSON.stringify(amb));
 await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.z += 2; }); await wait(() => window.__game.G.level.doors.find(d => d.lock === 'x').open >= 1); ok('Schlosstor geöffnet', true);
+{ // Der Ausgang bleibt gesperrt, bis die Signalfackel brennt und der Landeplatz gehalten ist; währenddessen kommen Wellen
+  const a = await task0(); await tp('E'); await pressE(); const zu = await page.evaluate(() => window.__game.G.mode === 'play');
+  await page.evaluate(() => window.__game.En.clear()); await near(a.zone, 1.2); await page.waitForTimeout(500); const lab = await page.evaluate(() => (window.__game.G.level.interactable() || {}).label); await pressE();
+  await wait(() => window.__game.G.level.tasks.list[0].run); await wait(() => window.__game.En.alive() >= 2); const bar = await page.evaluate(() => ({ an: document.getElementById('taskbar').classList.contains('on'), text: document.getElementById('taskbar-text').textContent, ziel: (window.__game.G.level.goal() || {}).label }));
+  // außerhalb des Kreises läuft die Zeit nicht weiter
+  const aus = await page.evaluate(async () => { const g = window.__game, t = g.G.level.tasks.list[0], p = g.G.player, x0 = p.pos.x; p.pos.x += 14; await new Promise(r => setTimeout(r, 900)); const l0 = t.left; await new Promise(r => setTimeout(r, 900)); const steht = t.left === l0; p.pos.x = x0; await new Promise(r => setTimeout(r, 900)); return { steht, laeuft: t.left < l0 }; });
+  await page.evaluate(() => { window.__game.G.level.tasks.list[0].left = 1; }); await wait(() => window.__game.G.level.tasks.list[0].done); const b = await task0();
+  ok('Schlossplatz: Ausgang gesperrt, Signalfackel zünden, Landeplatz gegen Wellen halten', a.type === 'hold' && a.on && !a.done && a.frei && /Hubschrauber/.test(a.lock) && zu && /Signalfackel/.test(lab) && bar.an && /Halte den Landeplatz.* · \d+ s/.test(bar.text) && bar.ziel === 'Stellung' && aus.steht && aus.laeuft && b.done && b.lock === null && b.goal === 'Ausgang', JSON.stringify({ a, zu, lab, bar, aus, lock: b.lock, goal: b.goal })); }
 await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); ok('Ausgang: Kapitel abgeschlossen', true);
 await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'brief');
 ok('Kapitel 2 geladen', await page.evaluate(() => window.__game.G.level.def.id === 'sanatorium'));
@@ -227,21 +268,52 @@ await tp('x'); await wait(() => window.__game.G.player.keys.has('x')); await wai
 ok('Sanatorium: Karte aufgenommen, Hinterhalt gestartet', true);
 await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.z -= 2; });
 await wait(() => window.__game.G.level.doors.find(d => d.lock === 'x').open >= 1); ok('Rote Tür geöffnet', true);
+{ // Sicherungen einsammeln und im Kasten hinter der roten Tür einsetzen; vorher bleibt das Treppenhaus zu
+  const a = await task0(); await tp('E'); await pressE(); const zu = await page.evaluate(() => window.__game.G.mode === 'play');
+  await near(a.st, 1.2); await pressE(); const fehlt = await task0();
+  for (const it of a.items) { await near(it, 0.3); await page.waitForTimeout(300); } await wait(() => window.__game.G.level.tasks.list[0].n === 2); const voll = await task0();
+  await near(a.st, 1.2); await page.waitForTimeout(500); const lab = await page.evaluate(() => (window.__game.G.level.interactable() || {}).label); await pressE(); await wait(() => window.__game.G.level.tasks.list[0].done); const b = await task0();
+  ok('Sanatorium: zwei Sicherungen sammeln und einsetzen, erst dann öffnet das Treppenhaus', a.type === 'collect' && a.frei && a.total === 2 && zu && !fehlt.done && voll.goal === 'Sicherungskasten' && /einsetzen/.test(lab) && b.done && b.lock === null && b.goal === 'Ausgang', JSON.stringify({ a, zu, voll: voll.goal, lab, lock: b.lock, goal: b.goal })); }
 await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'brief');
 ok('Kapitel 3 geladen', await page.evaluate(() => window.__game.G.level.def.id === 'sewer'));
+
+// Kapitel 3, Kanäle: Schieber schließen dauert, Weggehen unterbricht; Kapitel 4, Labor: Flucht gegen die Uhr, danach Giftgas
+await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play'); await page.evaluate(() => { window.__game.G.player.hp = 1e6; window.__game.En.clear(); window.__game.G.level.queue.length = 0; });
+{ const a = await task0(); await near(a.v[0], 1.2); await page.waitForTimeout(500); const lab = await page.evaluate(() => (window.__game.G.level.interactable() || {}).label); await pressE();
+  await wait(() => window.__game.G.level.tasks.list[0].v[0].p > 0.08); const bar = await page.evaluate(() => document.getElementById('taskbar-text').textContent);
+  const weg = await page.evaluate(async () => { const g = window.__game, v = g.G.level.tasks.list[0].v[0], p = g.G.player; p.pos.x += 6; await new Promise(r => setTimeout(r, 900)); const p0 = v.p; await new Promise(r => setTimeout(r, 700)); return { turn: v.turn, steht: v.p === p0 }; });
+  await near(a.v[0], 1.2); await pressE(); await page.evaluate(() => { window.__game.G.level.tasks.list[0].v[0].p = 0.95; }); await wait(() => window.__game.G.level.tasks.list[0].n === 1);
+  for (const i of [1, 2]) { await near(a.v[i], 1.2); await pressE(); await wait((i) => window.__game.G.level.tasks.list[0].v[i].turn, i); await page.evaluate((i) => { window.__game.G.level.tasks.list[0].v[i].p = 0.95; }, i); await wait((i) => window.__game.G.level.tasks.list[0].v[i].done, i); }
+  const b = await task0();
+  ok('Kanäle: drei Schieber von Hand schließen, Weggehen unterbricht', a.type === 'valves' && a.frei && a.total === 3 && a.goal === 'Schieber' && /Schieber schließen/.test(lab) && /Schieber wird geschlossen/.test(bar) && !weg.turn && weg.steht && b.done && b.lock === null, JSON.stringify({ a, lab, bar, weg, b })); }
+await page.evaluate(() => window.__game.startGame(3, true)); await wait(() => window.__game.G.mode === 'brief'); await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play'); await page.evaluate(() => { window.__game.G.player.hp = 1e6; window.__game.En.clear(); });
+{ const a = await task0(); await tp('y'); await wait(() => window.__game.G.level.tasks.list[0].on); await page.waitForTimeout(600); const bar = await page.evaluate(() => ({ text: document.getElementById('taskbar-text').textContent, left: window.__game.G.level.tasks.list[0].left }));
+  const gas = await page.evaluate(async () => { const g = window.__game, t = g.G.level.tasks.list[0], p = g.G.player; p.hp = 1e6; t.left = 0.2; for (let i = 0; i < 100 && p.hp >= 1e6; i++) await new Promise(r => setTimeout(r, 100)); return { hp: p.hp < 1e6, text: document.getElementById('taskbar-text').textContent, warn: document.getElementById('taskbar').classList.contains('warn') }; });
+  ok('Labor: blaue Karte löst die Dekontamination aus, nach Ablauf der Zeit strömt Gas ein', a.type === 'escape' && !a.on && a.lock === null && /Dekontamination! Zum Lastenaufzug · \d+ s/.test(bar.text) && bar.left < 75 && bar.left > 40 && gas.hp && /Giftgas/.test(gas.text) && gas.warn, JSON.stringify({ a, bar, gas })); }
 
 // Kapitel 5, Garten: Endgegner, Tor, Abspann
 await page.evaluate(() => window.__game.startGame(4, true)); await wait(() => window.__game.G.mode === 'brief'); await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play');
 ok('Kapitel 5 ist der Garten, Einstieg mit Schrotflinte, MP und Sturmgewehr', await page.evaluate(() => { const g = window.__game, s = g.Weapons.state; return g.G.level.def.id === 'garden' && s.shotgun.owned && s.smg.owned && s.rifle.owned && !s.magnum.owned; }));
 await page.evaluate(() => { window.__game.G.player.hp = 1e6; });
+{ // Brutnester halten das Kapellentor zu: drei werden zerschossen, das vierte gesprengt
+  const a = await task0(); await page.evaluate(() => { window.__game.G.player.keys.add('x'); }); await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.x -= 2; }); await page.waitForTimeout(1200);
+  const zu = await page.evaluate(() => { const d = window.__game.G.level.doors.find(d => d.lock === 'x'); return !d.opening && d.open === 0; });
+  const r = await page.evaluate(async () => { const g = window.__game, G = g.G, L = G.level, t = L.tasks.list[0], p = G.player, n0 = t.nests[0], O = p.pos.clone().set(n0.x + 4, 0.9, n0.z), D = p.pos.clone().set(-1, 0, 0), hit = L.raycast(O, D, 30, true), treffer = !!(hit && hit.prop && hit.prop.kind === 'nest');
+    L.damageProp(n0.prop, 120); const halb = !n0.dead && n0.prop.hp > 0; for (const n of t.nests.slice(0, 3)) L.damageProp(n.prop, 500); const drei = t.n; const n3 = t.nests[3]; L.blast(p.pos.clone().set(n3.x + 1.5, 0.6, n3.z), { r: 6.5, dmg: 320, self: 0 });
+    return { treffer, halb, drei, vier: t.n, done: t.done, fest: t.nests.every(n => !n.prop.solid), sicht: t.nests.every(n => n.prop.meshes.every(m => !m.visible)) }; });
+  await page.evaluate(() => { window.__game.G.player.hp = 1e6; }); await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.x -= 2; }); await wait(() => window.__game.G.level.doors.find(d => d.lock === 'x').open >= 1);
+  ok('Garten: Brutnester zerschießen oder sprengen, erst dann geht das Kapellentor auf', a.type === 'nests' && a.frei && a.total === 4 && a.goal === 'Nest' && zu && r.treffer && r.halb && r.drei === 3 && r.vier === 4 && r.done && r.fest && r.sicht, JSON.stringify({ a, zu, r })); await page.evaluate(() => { window.__game.En.clear(); window.__game.G.level.queue.length = 0; }); }
 await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE'); await page.waitForTimeout(600);
 ok('Tor bleibt zu, solange der Endgegner lebt', await page.evaluate(() => window.__game.G.mode === 'play'));
-const boss = await page.evaluate(async () => { const { G, En } = window.__game, b = G.level.boss; b.activate(); await new Promise(r => setTimeout(r, 1500)); const st = b.state; En.damage(b, b.hp * 0.4, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); await new Promise(r => setTimeout(r, 3000)); const n = En.alive(); En.damage(b, 1e6, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); return { st, summoned: n, alive: G.level.bossAlive, left: En.alive() }; });
+// Nach dem Treffer warten, bis die Verstärkung da ist: im Testbrowser läuft die Spielzeit langsamer als die Uhr
+const boss = await page.evaluate(async () => { const { G, En } = window.__game, b = G.level.boss; b.activate(); await new Promise(r => setTimeout(r, 1500)); const st = b.state; En.damage(b, b.hp * 0.4, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); for (let i = 0; i < 100 && En.alive() < 2; i++) await new Promise(r => setTimeout(r, 200)); await new Promise(r => setTimeout(r, 600)); const n = En.alive(); En.damage(b, 1e6, 'body', { x: 1, y: 0, z: 0 }, b.pos, 'rifle'); return { st, summoned: n, alive: G.level.bossAlive, left: En.alive() }; });
 ok('Endgegner ruft Verstärkung und stirbt', boss.summoned > 1 && !boss.alive && boss.left === 0, JSON.stringify(boss));
 await page.waitForTimeout(600); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'brief');
 
 // Kapitel 6, Eisenwerk Laufach: vermessenes Gelände mit Bodenarten, Torkarte, Hinterhalt, Tor am Bach, Ausgang, Abspann
 ok('Kapitel 6 ist das Eisenwerk', await page.evaluate(() => window.__game.G.level.def.id === 'works'));
+// Gesperrte Felder, in denen nur eine Hausecke liegt, bekommen den Zaun: sonst sähe die Lücke daneben wie ein offener Durchgang aus
+{ const n = await page.evaluate(() => window.__game.G.level.dress.counts.gaps); ok('Eisenwerk: kein scheinbar offener Durchgang (Zaun auch neben Hausecken)', n >= 50, 'Zaunstücke: ' + n); }
 await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play');
 const werk = await page.evaluate(() => { const g = window.__game, L = g.G.level, K = {}, at = {}; L.gk.forEach((row, r) => { for (let c = 0; c < row.length; c++) { K[row[c]] = (K[row[c]] || 0) + 1; if (!at[row[c]] && !L.isWall(c, r)) at[row[c]] = [(c + 0.5) * 3, (r + 0.5) * 3]; } });
   let inst = 0; L.group.traverse((o) => { if (o.isInstancedMesh && o.count > 20) inst += o.count; });
@@ -250,6 +322,11 @@ ok('Eisenwerk: vermessene Gebäude, fünf Bodenarten, Tritt nach Boden, Hof-Inve
 await page.evaluate(() => { window.__game.G.player.hp = 1e6; window.__game.En.clear(); });
 await tp('x'); await wait(() => window.__game.G.player.keys.has('x')); await wait(() => window.__game.En.alive() >= 3);
 ok('Eisenwerk: Torkarte aufgenommen, Hinterhalt gestartet', await page.evaluate(() => /Tor am Bach/.test(window.__game.G.level.objective)));
+{ // Das Tor am Bach hat erst Strom, wenn drei Kanister im Notstromaggregat sind
+  const a = await task0(); await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.z -= 2; }); await page.waitForTimeout(1200); const zu = await page.evaluate(() => { const d = window.__game.G.level.doors.find(d => d.lock === 'x'); return !d.opening && d.open === 0; });
+  for (const it of a.items) { await near(it, 0.3); await page.waitForTimeout(300); } await wait(() => window.__game.G.level.tasks.list[0].n === 3); const voll = await task0();
+  await near(a.st, 1.6); await page.waitForTimeout(500); const lab = await page.evaluate(() => (window.__game.G.level.interactable() || {}).label); await pressE(); await wait(() => window.__game.G.level.tasks.list[0].done); const b = await task0();
+  ok('Eisenwerk: drei Dieselkanister zum Notstromaggregat, erst dann fährt das Tor', a.type === 'collect' && a.frei && a.total === 3 && zu && voll.goal === 'Notstromaggregat' && /betanken/.test(lab) && b.done && b.goal === 'Tor', JSON.stringify({ a, zu, voll: voll.goal, lab, goal: b.goal })); }
 await tp('R'); await page.evaluate(() => { window.__game.G.player.pos.z -= 2; }); await wait(() => window.__game.G.level.doors.find(d => d.lock === 'x').open >= 1); ok('Tor am Bach geöffnet', true);
 await tp('E'); await page.waitForTimeout(800); await page.keyboard.press('KeyE'); await wait(() => window.__game.G.mode === 'done'); await page.click('[data-go="next"]'); await wait(() => window.__game.G.mode === 'end'); ok('Abspann erreicht', true);
 await page.click('#s-end [data-go="quit"]'); await wait(() => window.__game.G.mode === 'menu'); ok('Zurück im Hauptmenü', true);

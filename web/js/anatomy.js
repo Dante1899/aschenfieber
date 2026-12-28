@@ -212,12 +212,13 @@ function rimPatch(sh) { sh.fragmentShader = sh.fragmentShader.replace('#include 
 
 // Durchschuss: Der Rumpf hat eine eigene Oberfläche, aus der bis zu vier Schusskanäle ausgeschnitten werden.
 // Man sieht durch den Körper hindurch; der Rand ist zerfetzt und blutig, die Innenseite zeigt rohes Fleisch, der Ausschuss ist größer als der Einschuss.
+// Die übrigen Plätze sind Wunden kleinerer Kaliber: vorn ein Krater im Fleisch, hinten eine Austrittswunde, aus beiden läuft Blut.
 export const HOLES = 8;
 const HOLE_FN = `
 float hHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float hNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(hHash(i), hHash(i + vec3(1, 0, 0)), f.x), mix(hHash(i + vec3(0, 1, 0)), hHash(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(hHash(i + vec3(0, 0, 1)), hHash(i + vec3(1, 0, 1)), f.x), mix(hHash(i + vec3(0, 1, 1)), hHash(i + vec3(1, 1, 1)), f.x), f.y), f.z); }`;
-const HOLE_CUT = `float holeRim = 0.0, holeCore = 0.0;
+const HOLE_CUT = `float holeRim = 0.0, holeCore = 0.0, holeMeat = 0.0;
 for (int i = 0; i < 2; i++) { // Schnitt: alles jenseits der Ebene ist weggerissen (Schädeldecke, Oberkörper), der Rand ist ausgefranst
   vec4 hc = uCut[i];
   if (dot(hc.xyz, hc.xyz) > 0.0) {
@@ -235,14 +236,20 @@ for (int i = 0; i < ${HOLES}; i++) {
       float rr = hr * (0.84 + 0.13 * sin(ha * 5.0 + hs) + 0.09 * sin(ha * 9.0 + 1.3 + hs) + 0.05 * sin(ha * 17.0 + hs * 3.0));
       float hdn = -dot(hq, uUp), hsd = dot(hp, hu) + 0.25 * rr * sin(hdn * 38.0 + hs); // Blut läuft aus der Wunde nach unten
       float drip = (1.0 - smoothstep(rr * 0.16, rr * 0.5, abs(hsd))) * smoothstep(0.0, rr * 0.6, hdn) * (1.0 - smoothstep(rr * 2.5, rr * (5.5 + 2.5 * sin(hs * 1.7)), hdn));
-      if (hl < 0.03 || uHoleD[i].w > 0.5) holeRim = max(holeRim, drip * 0.8);
+      holeRim = max(holeRim, drip * 0.8);
       if (uHoleD[i].w > 0.5) { // Durchschuss: ausschneiden, der Ausschuss ist größer
         rr *= 1.0 + 0.45 * smoothstep(-0.02, 0.1, hl);
         if (hd < rr) discard;
         holeRim = max(holeRim, 1.0 - smoothstep(rr, rr * 2.2, hd));
-      } else if (hl < 0.02) { // Wunde: nur auf der Einschussseite färben
-        holeRim = max(holeRim, 1.0 - smoothstep(rr * 0.5, rr * 1.2, hd));
-        holeCore = max(holeCore, 1.0 - smoothstep(rr * 0.15, rr * 0.55, hd));
+        holeMeat = max(holeMeat, 1.0 - smoothstep(rr * 1.12, rr * 1.5, hd));
+      } else { // Wunde: der Einschuss ist ein aufgerissener Krater (ausgeschnitten, darin rohes Fleisch), auf der Rückseite sitzt die größere, zerfetzte Austrittswunde
+        float wr = rr * (hl < 0.02 ? 1.0 : 1.55);
+        if (hl < 0.02 && hd < wr * 0.56) discard;
+        // Risse laufen sternförmig vom Krater in Haut und Stoff, um den Krater liegt ein Ring aus rohem, nassem Fleisch
+        float tear = (1.0 - smoothstep(0.0, 0.22, abs(sin(ha * 2.5 + hs)))) * (1.0 - smoothstep(wr * 0.9, wr * 2.3, hd));
+        holeRim = max(holeRim, max(1.0 - smoothstep(wr * 0.7, wr * 1.6, hd), tear));
+        holeMeat = max(holeMeat, 1.0 - smoothstep(wr * 0.8, wr * 1.02, hd));
+        if (hl >= 0.02) holeCore = max(holeCore, 1.0 - smoothstep(wr * 0.12, wr * 0.5, hd));
       }
     }
   }
@@ -257,8 +264,8 @@ export function holeMat(base, H) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHoleP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvHoleP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 uHoleA[${HOLES}]; uniform vec4 uHoleD[${HOLES}]; uniform vec4 uCut[2]; uniform float uGore; uniform vec3 uUp; varying vec3 vHoleP;` + HOLE_FN)
       .replace('#include <clipping_planes_fragment>', HOLE_CUT + '\n#include <clipping_planes_fragment>')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n if (uGore > 0.0) { vec3 gp = vHoleP * (vec3(9.0) - uUp * 5.5); float gn = hNoise(gp) * 0.5 + hNoise(gp * 2.7 + 3.1) * 0.3 + hNoise(gp * 7.3 + 9.2) * 0.2, gt = 0.92 - uGore * 0.42, gb = smoothstep(gt, gt + 0.16, gn); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.03, 0.03) + vec3(0.03, 0.0, 0.0), gb * 0.92); holeRim = max(holeRim, gb * 0.35); }\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.004, 0.004), holeRim * sqrt(holeRim) * 0.96); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.0, 0.0), holeCore * 0.92); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.14, 0.01, 0.01);')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.22, max(holeRim, gl_FrontFacing ? 0.0 : 0.7));');
+      .replace('#include <color_fragment>', '#include <color_fragment>\n if (uGore > 0.0) { vec3 gp = vHoleP * (vec3(9.0) - uUp * 5.5); float gn = hNoise(gp) * 0.5 + hNoise(gp * 2.7 + 3.1) * 0.3 + hNoise(gp * 7.3 + 9.2) * 0.2, gt = 0.92 - uGore * 0.42, gb = smoothstep(gt, gt + 0.16, gn); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.34, 0.03, 0.03) + vec3(0.03, 0.0, 0.0), gb * 0.92); holeRim = max(holeRim, gb * 0.35); }\n diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.004, 0.004), holeRim * sqrt(holeRim) * 0.96); if (holeMeat > 0.0) { float fl = hNoise(vHoleP * 70.0), fk = smoothstep(0.74, 0.9, fl) * 0.7; diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.3, 0.008, 0.008) * (0.55 + 0.9 * fl), vec3(0.5, 0.2, 0.15), fk), holeMeat); } diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.035, 0.0, 0.0), holeCore * 0.92); if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.14, 0.01, 0.01);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.16, max(max(holeRim, holeMeat), gl_FrontFacing ? 0.0 : 0.7));');
     if (soft) rimPatch(sh);
   };
   m.customProgramCacheKey = () => (soft ? 'hole-soft' : 'hole');

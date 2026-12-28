@@ -21,7 +21,9 @@ export const LEVELS = [
     map: CITY_MAP, geo: CITY_GEO, // Raster und Gebäude stammen aus dem amtlichen 3D-Gebäudemodell, siehe tools/geodaten.py
     groups: { 1: ['r', 'z', 'z', 'r', 'z', 'z', 'r'], 2: ['z', 'r', 'z'], 9: ['z', 'z'] },
     triggers: { 'key:x': [1], 'door:R': [2, 9] },
-    objectives: { start: 'Finde die Zugangskarte im Sanitätszelt', 'key:x': 'Öffne das Schlosstor', 'door:R': 'Durchquere den Schlosshof zum Hubschrauber' },
+    objectives: { start: 'Finde die Zugangskarte im Sanitätszelt', 'key:x': 'Öffne das Schlosstor', 'door:R': 'Durchquere den Schlosshof zum Landeplatz' },
+    // Der Hubschrauber kommt erst, wenn das Signal brennt, und er braucht eine Weile
+    tasks: [{ type: 'hold', after: 'door:R', at: [44, 26], radius: 8, time: 45, gap: 7, text: 'Zünde die Signalfackel im Schlosshof', start: 'Signalfackel zünden', hold: 'Halte den Landeplatz, bis der Hubschrauber da ist', back: 'Zurück zum Landeplatz!', done: 'Der Hubschrauber ist da.', lock: 'Der Hubschrauber ist noch nicht da. Zünde die Signalfackel.' }],
     notes: [],
   },
   {
@@ -51,6 +53,8 @@ export const LEVELS = [
     groups: { 1: ['z', 'z', 'r'] },
     triggers: { 'key:x': [1] },
     objectives: { start: 'Finde die rote Schlüsselkarte', 'key:x': 'Öffne die rote Tür zum Treppenhaus', 'door:R': 'Erreiche das Treppenhaus' },
+    // Das Gitter vor dem Treppenhaus hängt am Notstrom: zwei Sicherungen fehlen im Kasten hinter der roten Tür
+    tasks: [{ type: 'collect', item: 'fuse', items: [[4, 13], [22, 1]], station: [17, 9], late: true, text: 'Finde Sicherungen für das Gitter am Treppenhaus', done: 'Das Gitter am Treppenhaus fährt hoch.', lock: 'Das Gitter hat keinen Strom. Setze die Sicherungen in den Kasten.' }],
     notes: [
       { title: 'Stationsbuch, Nachtschicht', text: 'Patient 14 hat seit drei Tagen Fieber. Die Haut wird grau und rissig, wie kalte Asche. Er spricht nicht mehr. Er steht nur am Fenster und atmet.\n\nDr. Halvard sagt, wir sollen die Tür verriegeln und niemandem etwas sagen. Die Schrotflinte des Hausmeisters liegt im Lager im Südwesten. Ich hoffe, wir brauchen sie nicht.' },
     ],
@@ -83,6 +87,8 @@ export const LEVELS = [
     groups: { 1: ['z', 'r', 'z'], 2: ['r', 's', 'z', 'r'] },
     triggers: { 'key:x': [1], 'key:y': [2] },
     objectives: { start: 'Finde die rote Schlüsselkarte', 'key:x': 'Die rote Tür liegt im Nordosten', 'key:y': 'Öffne die blaue Schleuse zum Labor' },
+    // Der Schacht zum Labor steht unter Wasser, bis die drei Schieber der Zuläufe geschlossen sind
+    tasks: [{ type: 'valves', at: [[12, 2], [7, 10], [25, 15]], text: 'Schließe die Schieber der Zuläufe', done: 'Der Schacht zum Labor läuft leer.', lock: 'Der Schacht steht unter Wasser. Schließe erst alle Schieber.' }],
     notes: [
       { title: 'Wartungsprotokoll', text: 'Pumpe 3 ist wieder verstopft. Diesmal war es kein Laub. Es sah aus wie Wurzeln, aber es war warm und hat gezuckt, als ich es herausgezogen habe.\n\nDie Leute vom Labor zahlen gut dafür, dass wir nicht fragen, was sie nachts in die Kanäle kippen. Die Maschinenpistole vom Werkschutz liegt im Pumpenraum in der Mitte. Nur für den Fall.' },
     ],
@@ -115,6 +121,8 @@ export const LEVELS = [
     groups: { 1: ['r', 'r', 'z'], 2: ['b', 'r', 's'] },
     triggers: { 'key:x': [1], 'key:y': [2] },
     objectives: { start: 'Finde die rote Schlüsselkarte', 'key:x': 'Hol die blaue Karte hinter der roten Tür', 'key:y': 'Die blaue Tür führt zum Lastenaufzug' },
+    // Wer die blaue Karte aus dem Sicherheitsbereich nimmt, löst die Dekontamination aus
+    tasks: [{ type: 'escape', after: 'key:y', time: 75, text: 'Dekontamination! Zum Lastenaufzug', gas: 'Giftgas! Zum Lastenaufzug!' }],
     notes: [
       { title: 'Dr. Halvard, Tonprotokoll 31', text: 'Der Erreger tötet den Wirt nicht. Er ersetzt ihn. Zelle für Zelle, bis nur noch die Form übrig ist.\n\nProbandin Null ist aus der Kammer ausgebrochen und in die alte Kapelle im Garten gekrochen. Sie wächst noch. Die leuchtenden Geschwüre sind ihre Schwachstelle. Ich habe das Sturmgewehr im Hauptlabor gelassen. Wer das hier hört: Verbrennt alles.' },
     ],
@@ -146,6 +154,8 @@ export const LEVELS = [
     groups: { 1: ['r', 'r', 'b'], 2: ['z', 'r'], 9: ['z', 'r', 'z', 'r'] },
     triggers: { 'key:x': [1], 'door:R': [2], 'boss:70': [9], 'boss:40': [9] },
     objectives: { start: 'Finde die Karte für das Kapellentor', 'key:x': 'Geh durch den Friedhof zur Kapelle', 'door:R': 'Töte Probandin Null', 'boss:dead': 'Verlasse die Kapelle durch das Osttor zum Landeplatz' },
+    // Brutnester im Park und auf dem Friedhof nähren Probandin Null und halten das Kapellentor zu
+    tasks: [{ type: 'nests', at: [[8, 3], [3, 9], [9, 14], [25, 5]], gate: true, text: 'Zerstöre die Brutnester', done: 'Alle Nester sind zerstört. Das Gewebe am Kapellentor stirbt ab.', lock: 'Brutgewebe hält das Tor zu. Zerstöre erst alle Nester.' }],
     notes: [],
   },
   {
@@ -159,6 +169,8 @@ export const LEVELS = [
     groups: { 1: ['r', 'z', 'z', 'r', 'z', 'r'], 2: ['z', 'r', 'z', 'z'], 9: ['r', 'z', 'b'] },
     triggers: { 'key:x': [1], 'door:R': [2, 9] },
     objectives: { start: 'Finde die Torkarte des Werkschutzes im Werkshof', 'key:x': 'Öffne das Tor am Bach im Osten des Hofs', 'door:R': 'Folge dem Weg am Schrottplatz entlang zum Bahndamm' },
+    // Das Tor am Bach fährt nur mit Strom: drei Kanister Diesel für das Notstromaggregat
+    tasks: [{ type: 'collect', item: 'fuel', items: [[60, 11], [36, 34], [56, 47]], station: [92, 38], gate: true, late: true, text: 'Sammle Diesel für das Notstromaggregat am Tor', done: 'Das Notstromaggregat läuft, das Tor hat Strom.', lock: 'Das Tor hat keinen Strom. Betanke das Notstromaggregat.' }],
     notes: [
       { title: 'Pförtnerbuch, Haupttor', text: '05:40 Uhr. Frühschicht vollzählig eingetroffen. Drei Mann mit Fieber gemeldet, alle drei wollten trotzdem an den Ofen.\n\n07:15 Uhr. Die Polizei sperrt die Hauptstraße in beide Richtungen. Niemand darf hinaus. Im Radio heißt es, in Aschaffenburg sei es schlimmer.\n\n09:30 Uhr. Aus der Gießhalle kommt kein Lärm mehr. Ich habe dort angerufen. Es hat jemand abgenommen und nur geatmet.' },
       { title: 'Zettel am Schlüsselkasten', text: 'An alle vom Werkschutz: Das Tor am Bach bleibt zu, bis die Bundeswehr da ist. Wer hinüber zum Schrottplatz muss, holt sich die rote Torkarte hier und bringt sie wieder zurück.\n\nDas Gewehr aus dem Wachlokal habe ich an die Hauptstraße mitgenommen. Die Schrotflinte liegt beim Pförtner. Geht nicht allein.' },

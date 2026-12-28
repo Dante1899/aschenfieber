@@ -360,6 +360,13 @@ Innenräumen zusätzlich gedämpft. `tools/ambiente.py` nimmt aus jeder Aufnahme
 | `ev_dog1.mp3` | Nr. 849570 „Dog Barking at Night“ | spirit.zip |
 | `ev_dog2.mp3` | Nr. 54545 „distant_dog.wav“ | Heigh-hoo |
 
+## Katze (Datei `p_cat.glb`)
+
+Modell mit Skelett und zwei Bewegungen (Gehen, Stehen) aus dem „Animal Pack Vol. 2“ von Quaternius, veröffentlicht unter
+CC0 1.0 (gemeinfrei), bezogen über OpenGameArt (`opengameart.org/content/animated-animales-low-poly`). Für das Spiel
+verändert: Netz zweimal unterteilt und geglättet, Normalen und Texturkoordinaten neu gerechnet (`tools/katze.mjs`);
+Fell, Fellmuster und Augen kommen im Spiel hinzu. Die sitzende Katze ist ein anderes Modell (`p_catst`, siehe unten).
+
 ## Gescannte Gegenstände und Pflanzen (Dateien `p_*.glb`)
 
 Von Poly Haven (https://polyhaven.com), alle CC0 – keine Namensnennung nötig. Die Modelle wurden stark vereinfacht und ihre

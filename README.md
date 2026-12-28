@@ -4,8 +4,8 @@ Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS
 
 ## Mac: herunterladen und starten
 
-**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 197 MB) ·
-**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 201 MB) · macOS 13 oder neuer
+**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 198 MB) ·
+**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 202 MB) · macOS 13 oder neuer
 
 Welcher Mac? Apfel-Menü → *Über diesen Mac*: steht dort „Chip: Apple M…“, die erste Datei nehmen, bei „Prozessor: Intel“ die zweite.
 
@@ -25,7 +25,7 @@ Die bisherige Mac-Fassung zum Selbstbauen mit Xcode gibt es weiterhin, siehe [IN
 
 ## Windows: herunterladen und starten
 
-**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 221 MB, Windows 10 und 11, 64 Bit)
+**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 222 MB, Windows 10 und 11, 64 Bit)
 
 1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
 2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.
@@ -58,6 +58,35 @@ Danach geht es ins Sanatorium Kaltenbrunn: Ostflügel, Kanäle, Labor und Garten
 Kapitel 6 ist im Kapitelmenü von Anfang an wählbar (die übrigen Kapitel werden der Reihe nach freigespielt).
 Kapitel 6 führt über das Gelände eines Eisenwerks in Laufach im Spessart: von der Hauptstraße durch den Werkshof, über den Bach und
 am Formkastenlager unter der Kranbahn vorbei zum Bahndamm. Auch hier ist die Tageszeit wählbar.
+
+**Aufgaben.** Jedes Kapitel verlangt mehr als eine Schlüsselkarte; solange eine Aufgabe offen ist, bleibt der Ausgang (oder das Tor) gesperrt:
+
+| Kapitel | Aufgabe |
+|---|---|
+| 1 Schlossplatz | Signalfackel im Schlosshof zünden und den Landeplatz 45 Sekunden im markierten Kreis halten, während Wellen angreifen. Außerhalb des Kreises läuft die Zeit nicht. |
+| 2 Ostflügel | Zwei Sicherungen suchen und im Sicherungskasten hinter der roten Tür einsetzen, damit das Gitter am Treppenhaus Strom hat. |
+| 3 Kanäle | Drei Schieber der Zuläufe von Hand schließen. Jeder braucht einige Sekunden, in denen man daneben stehen bleiben muss; wer weggeht, unterbricht. |
+| 4 Sektor 7 | Flucht gegen die Uhr: Wer die blaue Karte nimmt, löst die Dekontamination aus und hat 75 Sekunden bis zum Lastenaufzug. Danach strömt Giftgas ein. |
+| 5 Garten | Vier Brutnester in Park und Friedhof zerschießen oder sprengen. Aus manchen kriecht noch etwas heraus. Erst dann geht das Kapellentor auf. |
+| 6 Eisenwerk | Drei Dieselkanister auf dem Werksgelände suchen und das Notstromaggregat am Tor betanken; ohne Strom fährt das Tor am Bach nicht. |
+
+Stationen, Schieber und die Signalfackel bedient man mit der Taste *Benutzen*. Unter dem Ziel oben links steht der Stand (zum Beispiel „1/3“),
+ein Balken oben in der Mitte zeigt laufende Vorgänge und ablaufende Zeit. Die Aufgaben stehen je Kapitel im Feld `tasks` in `web/js/levels.js`;
+die fünf Arten (einsammeln und einsetzen, Schieber, Nester, Stellung halten, Flucht) lassen sich dort frei kombinieren.
+
+**Radar.** Oben rechts sitzt ein rundes Radar, die Blickrichtung zeigt nach oben. Die gelbe Marke ist das nächste Ziel (Karte, Tor, Sicherung, Schieber,
+Nest, Signal, Ausgang); liegt es weiter als 34 Meter entfernt, steht am Rand ein Pfeil in seine Richtung. Rote Punkte sind wache Gegner, große orange Punkte
+Kolosse und die Endgegnerin, das N zeigt nach Norden. Darunter stehen Name und Entfernung des Ziels und der eigene Standort in Metern.
+
+**Springen.** Niedrige Hindernisse bis etwa 1,15 Meter Höhe (Kisten, Betonsperren, Tische, Fässer, Schieber, Bänke) lassen sich überspringen oder betreten;
+vom Boden aus halten sie weiter auf. Fahrzeuge, Bäume und alles Höhere bleiben Hindernisse.
+
+**Wunden.** Auch Pistole und Maschinenpistole reißen jetzt sichtbare Wunden: ein ausgerissener Krater mit einem Ring aus rohem Fleisch und sternförmigen Rissen,
+auf der Rückseite die größere Austrittswunde, dazu Blutspritzer an der Wand dahinter und herausgerissene Fetzen. Ein Teil der Treffer geht als Loch durch
+den Körper (Pistole etwa jeder dritte Rumpftreffer, Sturmgewehr und Revolver immer). Arme und Beine reißen bei kleinen Kalibern früher ab als zuvor.
+
+**Blaulicht.** Streifenwagen und Rettungswagen tragen einen flachen Lichtbalken mit zwei Hälften, die im Doppelblitz abwechselnd aufleuchten, und werfen
+dabei blaues Licht auf Straße, Fassaden und Figuren. Brennt ein Wagen aus, erlischt der Balken.
 
 Das Spiel ist in Webtechnik geschrieben (Three.js/WebGL, WebAudio) und läuft
 
@@ -169,7 +198,8 @@ Die genaue Belegung steht im Spiel unter *Steuerung*.
 windows/app/          Windows-Hülle (Electron): main.js öffnet das Fenster, preload.js verbindet Spiel und Hülle
 web/index.html        Oberfläche: Menüs, HUD, Touch-Bedienung
 web/js/main.js        Ablauf, Rendern, Nachbearbeitung (Bloom, Tonwerte, Filmkorn)
-web/js/levels.js      Die sechs Kapitel als Textkarten, Ziele, Notizen
+web/js/levels.js      Die sechs Kapitel als Textkarten, Ziele, Aufgaben, Notizen
+web/js/tasks.js       Aufgaben über die Schlüsselkarten hinaus: Sicherungen und Diesel, Schieber, Brutnester, Stellung halten, Flucht gegen die Uhr
 web/js/laufachgeo.js  Kapitel 6: Raster, Bodenarten, Gebäude und Bäume des Werksgeländes in Laufach (erzeugt von tools/laufach.py)
 web/js/level.js       Baut aus einer Karte die Welt: Geometrie, Licht, Tageszeit und Himmel, Türen, Kollision, Wegfindung
 web/js/dressing.js    Ausstattung: Rohre, Möbel, Müll, Tiere; am Schlossplatz Fassaden mit Fensterlaibungen, Dächer, Türme, Graben, Fahrzeuge
@@ -269,12 +299,14 @@ Die Skripte brauchen Playwright mit Chromium.
   Bewegungen des Gerüsts. Es gibt keine Ragdoll-Physik: Leichen fallen nicht über Kanten
   und stützen sich nicht an Wänden ab.
 - **Tiere:** Die Ratten sind ein gescanntes Modell (Poly Haven, CC0) in vier Fellhelligkeiten; es ist eine starre Figur
-  ohne Beinbewegung, die beim Laufen leicht hüpft. Katzen sitzen in Ruhe als gescannte Figur: eine Katzenstatue von
-  Poly Haven, deren Stein durch Fell in der Farbe des Tiers ersetzt ist (die Augen sind geschlossen, die Katze döst).
-  Schlendert oder flüchtet die Katze, wird sie durch eine berechnete Figur ersetzt (durchgehend geformter Körper,
-  Fellmuster, pendelnder Schwanz, Beine ohne Kniegelenk); der Wechsel geschieht ohne Übergang und die berechnete
-  Figur ist aus der Nähe sichtbar einfacher. Fuchs und Rehe im Garten, Tauben, kreisende Vögel und Fledermäuse sind
-  berechnete Figuren. Ein frei verwendbares, animiertes Katzenmodell war nicht zu finden. Die Tiere flüchten vor Lärm
+  ohne Beinbewegung, die beim Laufen leicht hüpft. Die laufende und stehende Katze ist ein Modell mit Skelett und
+  aufgenommener Schrittfolge (Quaternius, CC0): die Vorlage ist ein kantiges Modell ohne Textur, sie wird beim Bau
+  geglättet (`tools/katze.mjs`) und im Spiel mit Fell in vier Mustern, weißer Brust und Pfoten sowie Augen versehen.
+  Aus der Nähe bleibt sie eine vereinfachte Figur (glatte Formen, keine Schnurrhaare, keine Mimik), und für die Flucht
+  gibt es keine eigene Laufbewegung: die Schrittfolge wird nur schneller abgespielt. In Ruhe setzt sich die Katze hin;
+  dafür dient eine gescannte Katzenstatue von Poly Haven, deren Stein durch Fell in der Farbe des Tiers ersetzt ist
+  (die Augen sind geschlossen, die Katze döst). Der Wechsel zwischen beiden Figuren geschieht ohne Übergang. Fuchs und
+  Rehe im Garten, Tauben, kreisende Vögel und Fledermäuse sind berechnete Figuren. Die Tiere flüchten vor Lärm
   und Explosionen und sind verwundbar.
 - **Flammen und Explosionen:** Brände (Wracks, in Brand geschossene Wagen, Nachbrand einer Explosion) zeigen Bildfolgen
   aus einer Feuersimulation (CC0, siehe Lizenzliste) auf Flächen, die sich zur Kamera drehen; jede Fläche läuft mit eigenem
@@ -299,6 +331,13 @@ Die Skripte brauchen Playwright mit Chromium.
   bei Schwenks, Zeitlupe nach großen Explosionen) lassen sich in den Einstellungen abschalten; dann bleibt auch der Blitz
   einer Explosion schwach. Bei niedriger Bildqualität sind sie aus. Druckwelle und Lichtstrahlen sind Bildschirmeffekte,
   keine berechnete Lichtausbreitung. Geprüft im Testbrowser ohne Grafikkarte; die Kosten auf echten Geräten sind nicht gemessen.
+  Die Lichtstrahlen der tief stehenden Abendsonne werden mit 40 statt 24 Abtastschritten und einem gleichmäßigen Versatzmuster gerechnet
+  und sind in der Dämmerung schwächer eingestellt als zuvor: durch Laub und Zäune hindurch zeigten sie ein unruhiges, gekräuseltes Muster.
+  In Standbildern des Testbrowsers war dieses Muster nur schwach zu erkennen; ob es auf einem echten Bildschirm ganz verschwunden ist, ist nicht geprüft.
+- **Schritte in Sektor 7:** Der Laborboden klang bei jedem Schritt nach Blech, weil unter den Schritt ein tiefer gestimmter Metalleinschlag gemischt war.
+  Der ist entfernt; es bleibt ein trockener Schritt auf hartem Boden. Nicht angehört (die Entwicklungsumgebung hat keinen Ton).
+- **Zäune im Eisenwerk:** Zwischen den Hallen standen an 72 Stellen gesperrte Felder ohne sichtbare Absperrung, die wie offene Durchgänge aussahen.
+  Dort steht jetzt der Werkszaun. Auf dem Schlossplatz gibt es 22 ähnliche Stellen zwischen Häusern; sie sind noch offen.
 - Der Schlossplatz ist nach den kennzeichnenden Merkmalen von Schloss Johannisburg aus dem Gedächtnis gebaut
   (roter Sandstein, Ecktürme mit welscher Haube, Zwerchhäuser, Steinkreuzfenster, trockener Graben mit Brücke),
   Fensterzahl und Portal frei gestaltet. Lage und Größe des Schlosses, der Graben und die gesamte Bebauung ringsum
