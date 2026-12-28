@@ -1,4 +1,4 @@
-// Windows-Hülle (Electron): zeigt das fertig gebaute Spiel aus dem Ordner Game in einem eigenen Fenster.
+// Desktop-Hülle (Electron) für Windows und macOS: zeigt das fertig gebaute Spiel aus dem Ordner Game in einem eigenen Fenster.
 // Das Spiel läuft darin wie im Browser (Mausfang über die Pointer-Lock-Schnittstelle), ohne Netzzugriff.
 const { app, BrowserWindow, Menu, protocol, session, ipcMain } = require('electron');
 const path = require('path');
@@ -70,6 +70,9 @@ function start() {
   wc.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || input.isAutoRepeat) return;
     if (input.key === 'F11' || (input.key === 'Enter' && input.alt)) { e.preventDefault(); toggleFull(); }
+    // macOS: Befehl+Q beendet, Ctrl+Befehl+F schaltet das Vollbild (es gibt keine Menüleiste, die das sonst übernähme)
+    if (process.platform === 'darwin' && input.meta && String(input.key).toLowerCase() === 'q') { e.preventDefault(); app.quit(); }
+    if (process.platform === 'darwin' && input.meta && input.control && String(input.key).toLowerCase() === 'f') { e.preventDefault(); toggleFull(); }
   });
   // Beim Wechsel in ein anderes Programm pausieren
   win.on('blur', () => { wc.executeJavaScript('window.__nativePause && window.__nativePause()', true).catch(() => {}); });

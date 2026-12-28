@@ -2,6 +2,27 @@
 
 Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS und iPadOS.
 
+## Mac: herunterladen und starten
+
+**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 196 MB) ·
+**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 200 MB) · macOS 13 oder neuer
+
+Welcher Mac? Apfel-Menü → *Über diesen Mac*: steht dort „Chip: Apple M…“, die erste Datei nehmen, bei „Prozessor: Intel“ die zweite.
+
+1. **Herunterladen** und die ZIP-Datei doppelklicken; es entsteht ein Ordner mit `Aschenfieber.app`.
+2. `Aschenfieber.app` in den Ordner **Programme** ziehen.
+3. **Einmal freigeben:** Die App ist nicht von Apple signiert, macOS meldet deshalb „Aschenfieber ist beschädigt“ oder
+   „kann nicht geöffnet werden“. Sie ist nicht beschädigt. Das Programm *Terminal* öffnen, diese Zeile eingeben und die Eingabetaste drücken:
+
+   ```
+   xattr -cr /Applications/Aschenfieber.app
+   ```
+4. **Starten:** `Aschenfieber.app` doppelklicken.
+
+Beenden mit Befehl + Q oder im Hauptmenü *Spiel beenden*, Vollbild an/aus mit Ctrl + Befehl + F.
+Dieses Paket wurde unter Linux gebaut und **auf keinem Mac gestartet**; wer es ausprobiert, möge Fehler melden.
+Die bisherige Mac-Fassung zum Selbstbauen mit Xcode gibt es weiterhin, siehe [INSTALLATION.md](INSTALLATION.md#mac).
+
 ## Windows: herunterladen und starten
 
 **[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 220 MB, Windows 10 und 11, 64 Bit)
@@ -92,6 +113,7 @@ der das fertig gebaute Spiel in einem eigenen Fenster zeigt. Der Bau läuft auf 
 npm install
 node tools/build.mjs             baut das Spiel (dieselben Dateien wie für die Apple-App)
 node tools/build-windows.mjs     → dist/Aschenfieber-win32-x64/  und  dist/Aschenfieber-Windows-x64.zip
+node tools/build-windows.mjs mac → dist/Aschenfieber-Mac-AppleSilicon.zip   (mac-intel: Aschenfieber-Mac-Intel.zip; nicht signiert)
 ```
 
 - Weitergeben: das ZIP verschicken oder hochladen; entpacken, `Aschenfieber.exe` starten. Eine Installation ist nicht nötig.
