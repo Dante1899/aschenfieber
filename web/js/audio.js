@@ -113,7 +113,12 @@ const TRK = {}, trkWait = {};
 const MUSIC = { menu: 'mu_menu', city: 'mu_city', cityday: 'mu_city', sanatorium: 'mu_inside', lab: 'mu_inside', sewer: 'mu_wild', forest: 'mu_wild' };
 const CALM_G = 1.6, FIGHT_G = 1.5;
 // Aufgenommene Umgebung je Kapitel (tools/ambiente.py): [Datei, Lautstärke]. Die Datei hat 0,5 s Vor- und Nachlauf; wiederholt wird nur das Stück dazwischen.
-const AMB = { cityday: ['amb_city', 0.95], sanatorium: ['amb_san', 1.0], lab: ['amb_lab', 0.9], sewer: ['amb_sewer', 0.8], forest: ['amb_forest', 0.55] };
+const AMB = { cityday: ['amb_city', 0.95], citydusk: ['amb_dusk', 0.9], city: ['amb_night', 0.9], sanatorium: ['amb_san', 1.0], lab: ['amb_lab', 0.9], sewer: ['amb_sewer', 0.8], forest: ['amb_forest', 0.55] };
+// Ereignisse in der Ferne (tools/ambiente.py): [Datei, Lautstärke, Tiefpass in Hz oder 0]. Draußen frei, drinnen dumpf durch die Mauern.
+const EVENTS = { city: [['ev_siren', 0.3, 0], ['ev_gust1', 0.5, 0], ['ev_gust2', 0.5, 0], ['ev_boom1', 0.45, 0], ['ev_boom2', 0.45, 0], ['ev_glass', 0.4, 0], ['ev_dog1', 0.3, 0], ['ev_dog2', 0.3, 0]],
+  forest: [['ev_thunder', 0.5, 0], ['ev_gust1', 0.45, 0], ['ev_gust2', 0.45, 0], ['ev_dog2', 0.22, 0], ['ev_boom2', 0.3, 0]],
+  sanatorium: [['ev_boom1', 0.35, 420], ['ev_glass', 0.3, 900], ['ev_gust2', 0.3, 600], ['ev_siren', 0.14, 700]], lab: [['ev_boom1', 0.3, 300], ['ev_boom2', 0.3, 300], ['ev_glass', 0.22, 700]], sewer: [['ev_boom2', 0.35, 260], ['ev_glass', 0.25, 800], ['ev_thunder', 0.3, 300]] };
+let evT = 30, evLast = '', evList = null;
 const AMB_PRE = 0.5;
 function loadTrack(name) {
   if (trkWait[name]) return trkWait[name];
@@ -285,7 +290,7 @@ export const Audio = {
   },
   // für Prüfungen: wie stark eine Quelle an diesem Ort verdeckt wäre (0, 0.5 oder 1); welche Umgebungsaufnahme läuft und wie offen der Raum ist
   occlusion(pos) { return occlusion(pos); },
-  ambience() { return { on: this.ambOn || null, room: this.room === undefined ? -1 : this.room, loaded: !!(this.ambOn && TRK[this.ambOn]) }; },
+  ambience() { return { ev: this.evName || null, evN: this.evCount || 0, events: evList ? evList.filter((e) => TRK[e[0]]).length : 0, on: this.ambOn || null, room: this.room === undefined ? -1 : this.room, loaded: !!(this.ambOn && TRK[this.ambOn]) }; },
   music() { return { tracks: Object.keys(TRK), calm: rec ? rec.calm.name : null, fight: rec && rec.fight ? rec.fight.name : null, playing: rec ? [rec.calm, rec.fight].filter((L) => L && L.next).map((L) => L.name) : [] }; },
   // Testton für die Einstellungen: zwei klare Töne; in der Pause wird der Ton danach wieder angehalten
   test() {
@@ -548,11 +553,12 @@ export const Audio = {
     ambNodes.push(padGain); nextBeat = t + 0.2; step = 0;
     const calm = theme === 'demo' ? this.demoCalm : MUSIC[theme];
     // Aufgenommene Umgebung: Vögel und Krähen über dem Platz, Lüftung in der Klinik, Maschinenbrummen im Labor, Tropfen im Kanal, Nachtwald
-    const amb = AMB[theme];
+    const amb = AMB[theme === 'city' && G.level && G.level.theme.dusk ? 'citydusk' : theme];
+    evList = EVENTS[theme === 'cityday' ? 'city' : theme] || null; evT = rand(14, 30); if (evList) for (const e of evList) loadTrack(e[0]);
     if (amb) loadTrack(amb[0]).then((b) => { if (!b || ambTheme !== theme || !ctx) return; const s = ctx.createBufferSource(), g = ctx.createGain(), t1 = now(); s.buffer = b; s.loop = true; s.loopStart = AMB_PRE; s.loopEnd = b.duration - AMB_PRE;
       g.gain.value = 0; g.gain.linearRampToValueAtTime(amb[1], t1 + 4); s.connect(g); g.connect(master); const w2 = ctx.createGain(); w2.gain.value = 0.25; g.connect(w2); w2.connect(wet); s.start(t1, AMB_PRE + Math.random() * 10); ambNodes.push(s, g, w2); this.ambOn = amb[0]; });
     else this.ambOn = null;
-    { const keep = theme === 'menu' ? [calm] : [calm, 'mu_fight', 'mu_boss']; if (amb) keep.push(amb[0]); for (const n of Object.keys(TRK)) if (!keep.includes(n)) { delete TRK[n]; delete trkWait[n]; } } // nicht mehr gebrauchte Stücke freigeben: jedes belegt entschlüsselt rund 40 MB
+    { const keep = theme === 'menu' ? [calm] : [calm, 'mu_fight', 'mu_boss']; if (amb) keep.push(amb[0]); if (evList) for (const e of evList) keep.push(e[0]); for (const n of Object.keys(TRK)) if (!keep.includes(n)) { delete TRK[n]; delete trkWait[n]; } } // nicht mehr gebrauchte Stücke freigeben: jedes belegt entschlüsselt rund 40 MB
     if (calm) { rec = { calm: layer(calm), fight: theme === 'menu' ? null : layer('mu_fight'), on: 0, v: 0, late: !TRK[calm] }; loadTrack(calm); if (rec.fight) loadTrack('mu_fight'); if (G.bossFight || theme === 'lab') loadTrack('mu_boss');
       recTimer = setInterval(recTick, 100); recTick(); }
   },
@@ -561,11 +567,18 @@ export const Audio = {
     for (const n of ambNodes) { try { if (n.stop) n.stop(); n.disconnect(); } catch (e) { /* bereits gestoppt */ } }
     if (recTimer) { clearInterval(recTimer); recTimer = 0; }
     if (rec) { const t = now(); for (const L of [rec.calm, rec.fight]) if (L) { halt(L, t, 0.6); const g = L.g; setTimeout(() => { try { g.disconnect(); } catch (e) { /* schon gelöst */ } }, 900); } rec = null; }
-    ambNodes = []; padGain = null; ambTheme = null; mus = null; musE = null; musP = null;
+    ambNodes = []; padGain = null; ambTheme = null; mus = null; musE = null; musP = null; evList = null;
   },
   update(dt, hp, boss) {
     if (!this.ready || !ambTheme || ctx.state !== 'running') return; const t = now(), ten = G.tension; bossNow = !!boss;
     // Raumklang: freie Weite um das Ohr messen (acht Richtungen auf der Karte) und zwischen kurzem und großem Hall mischen
+    // Ereignis in der Ferne: alle 20 bis 50 Sekunden eines, im Kampf seltener, nie zweimal dasselbe hintereinander; es kommt aus wechselnder Richtung und mit viel Hall
+    if (evList && ctx && G.mode === 'play') { evT -= dt * (G.tension > 0.5 ? 0.35 : 1); if (globalThis.__evNow) { evT = 0; globalThis.__evNow = false; }
+      if (evT <= 0) { evT = rand(20, 50); const ok = evList.filter((e) => TRK[e[0]] && e[0] !== evLast), e = ok.length ? ok[Math.floor(Math.random() * ok.length)] : null;
+        if (e) { evLast = e[0]; const s = ctx.createBufferSource(), g = ctx.createGain(), t1 = now(); s.buffer = TRK[e[0]]; s.playbackRate.value = rand(0.92, 1.06); g.gain.value = e[1] * rand(0.7, 1); let n = s;
+          if (e[2]) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = e[2]; n.connect(f); n = f; }
+          if (ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = rand(-0.8, 0.8); n.connect(pn); n = pn; }
+          n.connect(g); g.connect(master); const w2 = ctx.createGain(); w2.gain.value = 0.6; g.connect(w2); w2.connect(wet); s.start(t1); this.evCount = (this.evCount || 0) + 1; this.evName = e[0]; } } }
     roomT -= dt; if (roomT <= 0 && convBig && G.level) { roomT = 0.35; const L = G.level, S = 3; let sum = 0;
       for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, dx = Math.cos(a), dz = Math.sin(a); let d = 0; while (d < 21 && !L.isWall(Math.floor((EAR.x + dx * (d + 1.5)) / S), Math.floor((EAR.z + dz * (d + 1.5)) / S))) d += 1.5; sum += d; }
       const wide = Math.min(1, Math.max(0, (sum / 8 - 2.2) / 8)); this.room = wide; convBig.gain.setTargetAtTime(0.35 + 0.65 * wide, t, 0.4); convSmall.gain.setTargetAtTime((1 - wide) * (this.open ? 0.5 : 0.9), t, 0.4); }

@@ -290,6 +290,8 @@ export const FX = {
   },
   // Flammen: helle Schwaden, die aufsteigen, schrumpfen und von Gelb nach Rot verlöschen
   flame(p, k = 1) { for (let i = 0; i < 2; i++) { const h = Math.random(); add.spawn(p.x + rand(-0.45, 0.45) * k, p.y + rand(-0.1, 0.25), p.z + rand(-0.6, 0.6) * k, rand(-0.25, 0.25), rand(1.3, 2.6), rand(-0.25, 0.25), rand(0.4, 0.75), rand(0.4, 0.7) * k, 2.4 + h, 0.75 + h * 0.6, 0.12 + h * 0.2, 0.5, -0.6, 0.6, -0.45 * k, 0, 1); } },
+  // Staub in einer Lichtbahn: ein winziges, schwach leuchtendes Korn irgendwo zwischen Fenster (a) und Boden (b), seitlich versetzt (s); es sinkt kaum merklich
+  mote(a, b, s) { const u = Math.random(), o = rand(-0.48, 0.48); add.spawn(a.x + (b.x - a.x) * u + s.x * o, a.y + (b.y - a.y) * u + rand(-0.12, 0.12), a.z + (b.z - a.z) * u + s.z * o, rand(-0.02, 0.02), rand(-0.025, 0.005), rand(-0.02, 0.02), rand(2.5, 4.5), rand(0.005, 0.009), 0.42, 0.52, 0.7, 0.24, 0, 0, 0, 0, 0); },
   steam(p, d, k = 1) { for (let i = 0; i < 3; i++) lit.spawn(p.x, p.y, p.z, d.x * rand(1.4, 2.6) + rand(-0.25, 0.25), d.y * rand(1.4, 2.6) + rand(0, 0.5), d.z * rand(1.4, 2.6) + rand(-0.25, 0.25), rand(0.9, 1.7), rand(0.06, 0.1) * k, 0.62, 0.64, 0.62, 0.16, -0.5, 1.6, 1.5); },
   sparks(p, n = 10) { for (let i = 0; i < n; i++) add.spawn(p.x, p.y, p.z, rand(-1.6, 1.6), rand(-0.5, 2.2), rand(-1.6, 1.6), rand(0.25, 0.7), rand(0.012, 0.028), 4, 2.6, 0.9, 1, 9, 0.4); },
   splash(p) { for (let i = 0; i < 3; i++) drops.spawn(p.x, p.y + 0.02, p.z, rand(-0.5, 0.5), rand(0.5, 1.2), rand(-0.5, 0.5), 0.3, rand(0.012, 0.02), 0.32, 0.36, 0.34, 0.55, 9, 0, 0, 0); },

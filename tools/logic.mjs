@@ -140,8 +140,12 @@ const raum = await page.evaluate(async () => { const g = window.__game, G = g.G,
   for (let r = 2; r < 14 && (out.frei < 0 || out.zu < 0); r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || L.isWall(cx + dx, cz + dz)) continue;
     const p = { x: (cx + dx) * 3 + 1.5, y: 1.4, z: (cz + dz) * 3 + 1.5 }, see = L.los(p.x, p.z, pl.pos.x, pl.pos.z), oc = A.occlusion(p);
     if (see && out.frei < 0) out.frei = oc; if (!see && out.zu < 0) { out.zu = oc; globalThis.__noOcclusion = true; out.aus = A.occlusion(p); globalThis.__noOcclusion = false; } }
-  return Object.assign(out, A.ambience(), { theme: L.theme.name || '' }); });
+  // Ereignis in der Ferne: die Aufnahmen des Kapitels sind geladen, und auf Zuruf erklingt eines
+  for (let i = 0; i < 100 && A.ambience().events < 3; i++) await wait(100);
+  const n0 = A.ambience().evN; globalThis.__evNow = true; for (let i = 0; i < 150 && A.ambience().evN === n0; i++) await wait(100);
+  return Object.assign(out, A.ambience(), { theme: L.theme.name || '', evNeu: A.ambience().evN - n0 }); });
 ok('Raumklang: Wände verdecken Schall, freie Sicht nicht; Umgebungsaufnahme läuft', raum.frei === 0 && raum.zu > 0 && raum.aus === 0 && raum.room >= 0 && raum.room <= 1 && !!raum.on && raum.loaded, JSON.stringify(raum));
+ok('Ferne Ereignisse: Aufnahmen geladen, eines erklingt', raum.events >= 3 && raum.evNeu === 1 && !!raum.ev, JSON.stringify({ events: raum.events, neu: raum.evNeu, ev: raum.ev }));
 // Sterben: verschiedene Abläufe (Zusammensacken, Knie, Pirouette, Taumeln, Salto, Umfallen); jeder endet am Boden, jeder Befallene gibt einen Laut von sich
 const tod = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, En = g.En, A = g.Audio, wait = (t) => new Promise(r => setTimeout(r, t)), kinds = {}, bad = [], list = []; let voice = 0; const v0 = A.voice.bind(A); A.voice = (p, k) => { if (k === 'die' || k === 'gurgle') voice++; return v0(p, k); };
   const errs = [], ce = console.error; console.error = (...a) => { errs.push(String(a[0]).slice(0, 120)); ce(...a); };

@@ -4,7 +4,7 @@ Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS
 
 ## Windows: herunterladen und starten
 
-**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 195 MB, Windows 10 und 11, 64 Bit)
+**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 216 MB, Windows 10 und 11, 64 Bit)
 
 1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
 2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.
@@ -74,8 +74,9 @@ npm install
 node tools/build.mjs
 ```
 
-Der Bau legt drei Dateien in `apple/Aschenfieber/Game/`: `index.html` (das Spiel), `assets.js` (alle Modelle, Texturen, Töne und Musik,
-eingebettet, rund 64 MB) und `LIZENZEN.md`. Der Ordner ist im Xcode-Projekt als Ganzes eingebunden.
+Der Bau legt vier Dateien in `apple/Aschenfieber/Game/`: `index.html` (das Spiel), `assets.js` (Figuren, Waffen, Texturen, Töne und Musik,
+eingebettet, rund 60 MB), `assets2.js` (gescannte Gegenstände und Bäume, rund 50 MB) und `LIZENZEN.md`. Es sind zwei Asset-Dateien,
+weil GitHub keine Datei über 100 MB annimmt. Der Ordner ist im Xcode-Projekt als Ganzes eingebunden.
 
 **Stand:** Die Swift-Hülle und das Xcode-Projekt wurden ohne Mac geschrieben und in der Entwicklungsumgebung nie kompiliert.
 Nach Rückmeldung läuft das Projekt auf einem Mac; iPhone und iPad sind ungeprüft.
@@ -202,8 +203,8 @@ Die Modelle neu aufbereiten (lädt die Vorlagen von GitHub, braucht Python 3 mit
 python3 tools/sndpack.py               Tonpaket snd.pack aus den Quellaufnahmen (SND_SRC, FIREARM zeigen auf die Ordner)
 python3 tools/musik.py                 Musikstücke zuschneiden und angleichen (MUS_SRC zeigt auf die Originale von incompetech.com)
 node tools/polyhaven.mjs <Ordner>      Scans von Poly Haven laden, vereinfachen, als p_*.glb ablegen
-node tools/mocap.mjs <Ordner>          Bewegungsaufnahmen (Rocketbox, als GLB gewandelt) auf das Gerüst der Gegner umrechnen → web/js/mocap.js
-python3 -I tools/ambiente.py <Ordner>  Umgebungsaufnahmen (Freesound, CC0) zu Schleifen aufbereiten → web/assets/mus/amb_*.mp3
+node tools/mocap.mjs <Ordner> [BVH]    Bewegungsaufnahmen (Rocketbox als GLB, CMU als BVH) auf das Gerüst der Gegner umrechnen → web/js/mocap.js
+python3 -I tools/ambiente.py <Ordner…> Umgebungsaufnahmen und ferne Ereignisse (Freesound, CC0) aufbereiten → web/assets/mus/amb_*.mp3, ev_*.mp3
 python3 tools/baumbild.py … / node tools/baumbild.mjs …   Tannen: Bilder aus dem dichten Scan, dann als gekreuzte Flächen
 node tools/assets/build.mjs            alles; oder: figures, guns, einzelne Namen wie nurse oder w_pistol
 node tools/assets/side.mjs             Seitenansicht der Waffen mit Maßraster (zum Ausrichten von Griff und Visier)
@@ -222,7 +223,9 @@ Die Skripte brauchen Playwright mit Chromium.
   Echo im Freien; genau das abgebildete Modell ist es nicht, und der Revolver wird tiefer gespielt als aufgenommen.
   Die Begleitmusik ist eingespielt (Kevin MacLeod, CC BY 4.0 – Namensnennung Pflicht, sie steht unter „Mitwirkende“):
   je Schauplatz ein ruhiges Stück, bei Gefahr blendet das Kampfstück ein, im Endkampf ein eigenes. Fehlen die Dateien in
-  `web/assets/mus/`, spielt die berechnete Begleitung. Der Klangtest im Hauptmenü spielt jeden Klang und jedes Stück einzeln. Pegel misst `node tools/mix.mjs`; wie es klingt,
+  `web/assets/mus/`, spielt die berechnete Begleitung. Unter allem liegt je Schauplatz eine Umgebungsaufnahme (Schlossplatz:
+  je eine für Tag, Dämmerung und Nacht); alle 20 bis 50 Sekunden kommt ein Ereignis aus der Ferne dazu (Sirene, Windböe,
+  Grollen, Glasbruch, Hundegebell, Donner), in Innenräumen gedämpft. Wände dämpfen Geräuschquellen, große Räume hallen länger. Der Klangtest im Hauptmenü spielt jeden Klang und jedes Stück einzeln. Pegel misst `node tools/mix.mjs`; wie es klingt,
   lässt sich in der Entwicklungsumgebung nicht anhören.
 - **Spiegelungen:** Auf den Stufen Hoch und Ultra spiegelt der Boden: nasses Pflaster mit Pfützen und Regenringen (Schlossplatz
   bei Dämmerung und Nacht, Wald, Kanal), Fliesen und Metallböden matt glänzend. Dafür wird die Szene ein zweites Mal in halber
@@ -230,11 +233,14 @@ Die Skripte brauchen Playwright mit Chromium.
   (Touch-Geräte starten auf Mittel). Wasser im Burggraben und im Kanal spiegelt weiterhin nur den Himmel. Auf echter
   Grafikhardware ist der Aufwand nicht gemessen. Ohne echte Schatten (Stufe Niedrig) liegt unter jeder Figur ein weicher Fleck.
 - **Gescannte Gegenstände:** Kisten, Fässer, Mülltonnen, Müllsäcke, Kartons, Betonsperren, Baumstümpfe, Stämme, Steine und
-  Farne sind vereinfachte Scans von Poly Haven. Die Tannen im Wald sind Bilder eines Scans auf zwei gekreuzten Flächen: aus der
+  Farne sind vereinfachte Scans von Poly Haven, ebenso Einrichtung in Sanatorium, Labor und Kanal (Rollstuhl, Bettgestell,
+  Krücken, Stahlregal, Schreibtisch mit Mikroskop und Laborglas, Schubladenschrank, Wagen, Sackkarre, Stromerzeuger,
+  Gasflasche, Feuerlöscher) und Pflanzen (Jungtannen, Brennnesseln, Unkraut). Am Schlossplatz stehen drei gescannte Baumarten. Die Tannen im Wald sind Bilder eines Scans auf zwei gekreuzten Flächen: aus der
   Entfernung echt, von direkt darunter als Flächen erkennbar. Fehlt eine Datei, baut das Spiel den alten Ersatz.
 - **Sterben der Gegner:** Es gibt sechs Abläufe (Umfallen, Zusammensacken, auf die Knie und vornüber, Pirouette,
-  Rückwärtstaumeln, Salto bei schweren Treffern aus der Nähe), dazu Zerreißen und Kriechen. Alle sind berechnete
-  Bewegungen des Gerüsts, keine aufgenommenen Animationen und keine Ragdoll-Physik: Leichen fallen nicht über Kanten
+  Rückwärtstaumeln, Salto bei schweren Treffern aus der Nähe), dazu Zerreißen und Kriechen. Aufgenommen (CMU-Bewegungsdatenbank) sind
+  mehrere schleppende Gangarten, drei Schläge, das Taumeln nach schweren Treffern und ein Sturz nach hinten; alles andere sind berechnete
+  Bewegungen des Gerüsts. Es gibt keine Ragdoll-Physik: Leichen fallen nicht über Kanten
   und stützen sich nicht an Wänden ab.
 - **Tiere:** Tauben, kreisende Vögel, Fledermäuse, Katzen, Fuchs und Rehe sind einfache, aus wenigen Flächen gebaute
   Figuren. Sie flüchten vor Lärm und Explosionen und sind verwundbar; aus der Nähe sehen sie grob aus.

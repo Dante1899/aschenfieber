@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { G } from './state.js';
 import { loadGLB } from './skinned.js';
 
-const NAMES = ['p_crate1', 'p_crate2', 'p_barrel', 'p_bin', 'p_barrier', 'p_bag', 'p_box', 'p_stump', 'p_rock', 'p_fern', 'p_shrub', 'p_log', 'p_fir1', 'p_fir2', 'p_fir3', 'p_tree', 'p_tree2', 'p_tree3'];
+const NAMES = ['p_crate1', 'p_crate2', 'p_barrel', 'p_bin', 'p_barrier', 'p_bag', 'p_box', 'p_stump', 'p_rock', 'p_fern', 'p_shrub', 'p_log', 'p_fir1', 'p_fir2', 'p_fir3', 'p_tree', 'p_tree2', 'p_tree3', 'p_treeb', 'p_treeb2', 'p_treec', 'p_treec2', 'p_firs',
+  'p_wheel', 'p_bed', 'p_crutch', 'p_medbox', 'p_shelf', 'p_desk', 'p_drawer', 'p_micro', 'p_chem', 'p_ext', 'p_cart', 'p_truck', 'p_stool', 'p_gen', 'p_propane', 'p_sign', 'p_nettle', 'p_weed', 'p_shrub2'];
 const MODELS = {}; let wait = null;
 
 export function loadProps() {
@@ -15,13 +16,14 @@ export function loadProps() {
       const v = new THREE.Vector3(), lim = box.min.y + size.y * 0.03; let sx = 0, sz = 0, k = 0;
       root.traverse((o) => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 3) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); if (v.y < lim) { sx += v.x; sz += v.z; k++; } } });
       if (k) root.position.set(-sx / k, -box.min.y, -sz / k); }
-    root.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; const m = o.material; if (m.name === 'baumbild') { m.envMapIntensity = 0.3; } else if (m.alphaTest > 0 || m.transparent) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; m.depthWrite = true; } if (m.map) m.map.anisotropy = 4; } });
+    root.traverse((o) => { if (o.isMesh) { o.receiveShadow = true; const m = o.material; if (m.name === 'baumbild') { m.envMapIntensity = 0.3; } else if (/glass/i.test(m.name)) { m.transparent = true; m.depthWrite = false; m.opacity = Math.max(m.opacity, 0.35); } else if (m.alphaTest > 0 || m.transparent) { m.transparent = false; m.alphaTest = 0.4; m.side = THREE.DoubleSide; m.depthWrite = true; } if (m.map) m.map.anisotropy = 4; } });
     MODELS[n] = { inner, size };
   }).catch(() => { /* Datei fehlt: der berechnete Ersatz bleibt */ })));
   return wait;
 }
 export const propCount = () => Object.keys(MODELS).length;
 export const hasProp = (name) => !!MODELS[name];
+export const propSize = (name) => MODELS[name] ? MODELS[name].size : null; // Maße der Vorlage, unskaliert
 // Kopie eines Modells. h: Zielhöhe in Metern; w: Zielbreite (dann wird die Grundfläche unabhängig von der Höhe angepasst); tint: Farbton zum Abdunkeln
 export function prop(name, { h, w, fit = false, tint = null } = {}) {
   const M = MODELS[name]; if (!M) return null; const o = M.inner.clone(true), s = M.size, sh = !!G.q.shadows;

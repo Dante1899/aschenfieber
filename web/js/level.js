@@ -76,10 +76,12 @@ function rayBox(o, d, b) {
   return t0;
 }
 
-// Gescannter Baum in drei Dichten: aus der Nähe die dichte Krone, dahinter die leichteren (16 Bäume kosten so rund ein Fünftel der Dreiecke)
-function treeLod(kind, h) {
-  const names = (kind === 'p_tree' ? ['p_tree', 'p_tree2', 'p_tree3'] : ['p_tree2', 'p_tree3']).filter(hasProp), dist = kind === 'p_tree' ? [0, 26, 70] : [0, 26]; if (names.length < 2) return prop(names[0] || kind, { h });
-  const lod = new THREE.LOD(); names.forEach((n, i) => lod.addLevel(prop(n, { h }), dist[i])); return lod;
+// Gescannter Baum, drei Arten. Aus der Nähe die dichte Krone, dahinter die leichteren (16 Bäume kosten so rund ein Fünftel der Dreiecke)
+const TREES = [['p_tree', 'p_tree2', 'p_tree3'], ['p_treeb', 'p_treeb2'], ['p_tree', 'p_tree2', 'p_tree3'], ['p_treec', 'p_treec2']];
+function treeLod(kind, h, sort) {
+  let names = TREES[sort % TREES.length].filter(hasProp); if (kind !== 'p_tree' && names.length > 1) names = names.slice(1); if (!names.length) names = [kind];
+  if (names.length < 2) return prop(names[0], { h });
+  const lod = new THREE.LOD(), dist = names.length > 2 ? [0, 26, 70] : [0, 30]; names.forEach((n, i) => lod.addLevel(prop(n, { h }), dist[i])); return lod;
 }
 // Lichtkegel unter Lampen: ein offener Kegel, der zum Rand und nach unten hin ausblendet
 let CONE = null;
@@ -363,8 +365,8 @@ export class Level {
       this.props.push({ kind: 'table', x, z, r: 0.85, h: 1.05, solid: true });
     } else if (ch === 't' && T.city) { // Linde: glatter Stamm, runde Krone, Baumscheibe mit Gitter
       // Gescannter Baum (Poly Haven) bei mittlerer und hoher Bildqualität; sonst Stamm, auf den die Ausstattung Äste und Laub setzt
-      const s = rand(0.85, 1.15), kind = G.q.tree && hasProp(G.q.tree) ? G.q.tree : null, th = 8.6 + (s - 0.85) * 6, tr = kind ? treeLod(kind, th) : this.cyl(0.15 * s, 0.25 * s, 4.4, mat('platanus'), x, 2.2, z, null, 10);
-      tr.rotation.y = rand(6); if (kind) { tr.scale.x *= 1.3; tr.scale.z *= 1.3; tr.position.set(x, 0, z); this.group.add(tr); this.scanTree = true; }
+      const s = rand(0.85, 1.15), kind = G.q.tree && hasProp(G.q.tree) ? G.q.tree : null, th = 8.6 + (s - 0.85) * 6, sort = (Math.round(x) * 7 + Math.round(z) * 13) & 3, tr = kind ? treeLod(kind, sort & 1 ? th * 0.92 : th, sort) : this.cyl(0.15 * s, 0.25 * s, 4.4, mat('platanus'), x, 2.2, z, null, 10);
+      tr.rotation.y = rand(6); if (kind) { if (!(sort & 1)) { tr.scale.x *= 1.3; tr.scale.z *= 1.3; } tr.position.set(x, 0, z); this.group.add(tr); this.scanTree = true; }
       const gr = this.cyl(0.9, 0.9, 0.03, mat('rust', { metalness: 0.6 }), x, 0.015, z, null, 12); gr.castShadow = false;
       this.props.push({ kind: 'tree', x, z, r: 0.34 * s, h: 4.4, solid: true });
     } else if (ch === 't') {

@@ -10,10 +10,10 @@ Aschenfieber ist ein Survival-Horror-Shooter aus der Ich-Perspektive. Das Spiel 
 
 ## Windows
 
-**Voraussetzungen:** Windows 10 oder 11 (64 Bit), eine Grafikkarte mit aktuellem Treiber, rund 600 MB freier Speicher.
+**Voraussetzungen:** Windows 10 oder 11 (64 Bit), eine Grafikkarte mit aktuellem Treiber, rund 700 MB freier Speicher.
 Eine Installation, Administratorrechte oder eine Internetverbindung beim Spielen sind nicht nötig.
 
-1. **Herunterladen:** [Aschenfieber-Windows-x64.zip](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip) (rund 186 MB).
+1. **Herunterladen:** [Aschenfieber-Windows-x64.zip](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip) (rund 216 MB).
    Die Datei liegt im Ordner [`downloads/`](downloads) des Projekts; dort führt die Schaltfläche *Download raw file* zum selben Ziel.
 2. **Entpacken:** Rechtsklick auf die ZIP-Datei → *Alle extrahieren…* → Zielordner wählen, zum Beispiel `Dokumente\Spiele`.
    Das Spiel nicht direkt aus der ZIP-Datei starten – es findet dann seine Dateien nicht.

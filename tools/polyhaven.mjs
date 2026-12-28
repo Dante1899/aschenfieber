@@ -11,11 +11,24 @@ const LIST = {
   p_bin:      ['metal_trash_can',          3500, 512], p_barrier: ['concrete_road_barrier_02', 2200, 512], p_bag:     ['trashbag',        1800, 512],
   p_box:      ['cardboard_box_01',         1600, 512], p_stump:   ['tree_stump_01',            2600, 512], p_rock:    ['rock_07',         1800, 512],
   p_fern:     ['fern_02',                  3200, 512], p_shrub:   ['shrub_03',                 5000, 512], p_log: ['dead_tree_trunk', 4500, 512],
+  // Einrichtung für Sanatorium, Labor und Kanal
+  p_wheel:    ['wheelchair_01',            7000, 512], p_bed:     ['old_bed_frame',            4500, 512], p_crutch:  ['vintage_crutches_01', 1500, 256],
+  p_medbox:   ['medical_box',              1200, 256], p_shelf:   ['steel_frame_shelves_03',   3500, 512], p_desk:    ['metal_office_desk',   2500, 512],
+  p_drawer:   ['drawer_cabinet',           3000, 512], p_micro:   ['industrial_microscope',    2500, 256], p_chem:    ['chemistry_set',       6000, 512],
+  p_ext:      ['korean_fire_extinguisher_01', 2000, 256], p_cart: ['industrial_storage_cart',  4000, 512], p_truck:   ['hand_truck',          2500, 256],
+  p_stool:    ['metal_stool_01',           1800, 256], p_gen:     ['portable_generator',       5000, 512], p_propane: ['propane_tank',        1500, 256],
+  p_sign:     ['WetFloorSign_01',           228, 256],
+  // Unkraut und Gebüsch für Wald und Stadt
+  p_nettle:   ['nettle_plant',             6000, 512], p_weed:    ['weed_plant_02',            4000, 512], p_shrub2:  ['shrub_02',            7000, 512],
   // Laubbaum für den Schlossplatz. Das Laub des Scans besteht aus einzeln modellierten Blättern (Millionen Dreiecke); Vereinfachen zerreißt sie.
   // Stattdessen bleibt nur ein Teil der Blätter stehen, jedes unversehrt und dafür größer: [Anteil, Vergrößerung]
   p_tree:     ['tree_small_02',            9000, 1024, [0.06, 3.2]],   // dichte Krone: aus der Nähe bei hoher Bildqualität
   p_tree2:    ['tree_small_02',            4000, 512,  [0.02, 5.0]],   // leichte Krone: mittlere Entfernung, bei mittlerer Bildqualität auch aus der Nähe
   p_tree3:    ['tree_small_02',            1800, 256,  [0.006, 8.5]],  // sehr leichte Krone für die Ferne
+  // zwei weitere Arten für den Platz, je nah und fern; junge Tanne für den Wald
+  p_treeb:    ['jacaranda_tree',           7000, 512,  [+(process.env.KB || 0.05), +(process.env.SB || 3.2)]], p_treeb2: ['jacaranda_tree', 2500, 256, [0.012, 6.5]],
+  p_treec:    ['island_tree_02',           7000, 512,  [+(process.env.KC || 0.05), +(process.env.SC || 3.2)]], p_treec2: ['island_tree_02', 2500, 256, [0.012, 6.5]],
+  p_firs:     ['fir_sapling',              2500, 512,  [+(process.env.KF || 0.035), +(process.env.SF || 3.6)]],
   // die Tannen entstehen aus dem dichten Scan fir_tree_01 als Baumbilder: tools/baumbild.py und tools/baumbild.mjs
 };
 const get = (url, file) => { if (!fs.existsSync(file)) execFileSync('curl', ['-s', '-L', '--fail', '--max-time', '600', '-A', UA, '-o', file, url]); };
@@ -23,7 +36,7 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS); await MeshoptSimplif
 // Laub ausdünnen: zusammenhängende Stücke (einzelne Blätter oder Blattbüschel) finden, einen Anteil behalten und um ihren Schwerpunkt vergrößern
 function thin(doc, keep, scale) {
   for (const mesh of doc.getRoot().listMeshes()) for (const prim of mesh.listPrimitives()) {
-    if (!/lea[fv]/i.test(prim.getMaterial().getName())) continue;
+    if (!/lea[fv]|needle|foliage|twig/i.test(prim.getMaterial().getName())) continue;
     const idx = prim.getIndices().getArray(), pos = prim.getAttribute('POSITION').getArray(), nv = pos.length / 3, par = new Uint32Array(nv); for (let i = 0; i < nv; i++) par[i] = i;
     const find = (a) => { while (par[a] !== a) { par[a] = par[par[a]]; a = par[a]; } return a; };
     for (let i = 0; i < idx.length; i += 3) { const a = find(idx[i]), b = find(idx[i + 1]), c = find(idx[i + 2]); if (b !== a) par[b] = a; if (c !== a) par[find(c)] = a; }
@@ -51,7 +64,7 @@ for (const [name, [asset, tris, tex, leaf]] of Object.entries(LIST)) {
   await doc.transform(dedup(), flatten(), join(), weld());
   if (leaf) thin(doc, leaf[0], leaf[1]);
   if (leaf) { // nur Stamm und Äste vereinfachen; das ausgedünnte Laub bleibt, wie es ist
-    const leaves = r0.listMeshes().flatMap(m => m.listPrimitives().map(p => [m, p])).filter(([, p]) => /lea[fv]/i.test(p.getMaterial().getName())); for (const [m, p] of leaves) m.removePrimitive(p);
+    const leaves = r0.listMeshes().flatMap(m => m.listPrimitives().map(p => [m, p])).filter(([, p]) => /lea[fv]|needle|foliage|twig/i.test(p.getMaterial().getName())); for (const [m, p] of leaves) m.removePrimitive(p);
     const wood = count(); if (wood > tris) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: tris / wood, error: 0.03, lockBorder: false })); if (count() > tris * 1.3) await doc.transform(simplify({ simplifier: MeshoptSimplifier, ratio: tris / count(), error: 0.1 }));
     for (const [m, p] of leaves) m.addPrimitive(p);
   } else {

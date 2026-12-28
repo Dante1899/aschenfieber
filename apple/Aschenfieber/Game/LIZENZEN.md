@@ -32,7 +32,12 @@ Gang, Lauf und Stand der Gegner stammen aus Bewegungsaufnahmen derselben Sammlun
 MIT): `m_walk_bruised`, `m_walk_drunk`, `m_walk_slow_01`, `m_walk_neutral`, `m_run_injured`, `m_run_neutral`,
 `m_idle_drunk_01`, `m_idle_drunk_02`, `f_walk_injured`, `f_walk_bruised`, `f_walk_drunk`, `f_run_injured`, `f_idle_drunk_01`.
 `tools/mocap.mjs` rechnet sie auf das Gerüst des Spiels um, schließt sie zur Schleife und legt sie als `web/js/mocap.js` ab.
-Treffer, Angriffe, Stürze und das Kriechen berechnet weiterhin das Spiel.
+Zombie-, Mumien- und Hinkgänge, Schläge der Unbewaffneten, das Stolpern tödlich Getroffener und ein Sturz nach hinten stammen aus der
+CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu), in der BVH-Fassung von Bruce Hahne (cgspeed.com), geladen aus
+https://github.com/una-dinosauria/cmu-mocap. Nutzungsbedingung laut Quelle: „This data is free for use in research and commercial
+projects worldwide.“ Erbetener Hinweis: The data used in this project was obtained from mocap.cs.cmu.edu. The database was created
+with funding from NSF EIA-0196217. Verwendet: 104_41, 20_08, 91_05, 104_03, 77_19 (Gänge), 76_01, 76_05 (Schläge), 22_12 (Stolpern),
+90_18 (Sturz). Die übrigen Todesarten, Trefferreaktionen und das Kriechen berechnet weiterhin das Spiel.
 
 ## Waffen
 
@@ -290,7 +295,7 @@ als MP3 (32 kHz) gespeichert; im Spiel werden die Stücke überblendet und in Sc
 Vorgeschriebener Wortlaut je Stück: "<Titel>" Kevin MacLeod (incompetech.com), Licensed under Creative Commons: By Attribution 4.0 License,
 http://creativecommons.org/licenses/by/4.0/
 
-## Umgebungsaufnahmen (Dateien `mus/amb_*.mp3`)
+## Umgebungsaufnahmen und ferne Ereignisse (Dateien `mus/amb_*.mp3`, `mus/ev_*.mp3`)
 
 Von Freesound (https://freesound.org), alle CC0 – keine Namensnennung nötig, hier trotzdem genannt. Jede Lizenz wurde auf der
 Seite der Aufnahme geprüft (https://freesound.org/s/NUMMER/). Geladen wurde jeweils die Vorhörfassung (MP3); `tools/ambiente.py`
@@ -303,6 +308,23 @@ schneidet einen Ausschnitt heraus, blendet ihn zur Schleife und gleicht den Pege
 | `amb_lab.mp3` | Nr. 349688 „070916 Machine room transformer hum 1“ | thaighaudio | Labor |
 | `amb_sewer.mp3` | Nr. 870748 „Drips, Giant Cave Drips, Slow“ | CHallSmith | Kanal |
 | `amb_forest.mp3` | Nr. 699141 „Night_Breeze_Crickets_Kuipto_Forrest_adelaide_Australia_ambience 01“ | roisin.gleeson | Wald |
+| `amb_dusk.mp3` | Nr. 625405 „Evening Crows & Crickets“ | HECKFRICKER | Schlossplatz in der Dämmerung |
+| `amb_night.mp3` | Nr. 841087 „wind through the antennas night ambience 2“ | Artiom_Constantinov | Schlossplatz bei Nacht |
+
+Einzelne Ereignisse in der Ferne. Das Spiel spielt alle 20 bis 50 Sekunden eines davon leise und mit viel Hall ab, in den
+Innenräumen zusätzlich gedämpft. `tools/ambiente.py` nimmt aus jeder Aufnahme den lautesten Ausschnitt.
+
+| Datei | Aufnahme | von |
+|---|---|---|
+| `ev_siren.mp3` | Nr. 451068 „siren ambulance european distant echo nice with steps to clean.wav“ | kyles |
+| `ev_gust1.mp3` | Nr. 146932 „Wind Gust“ | crashoverride6 |
+| `ev_gust2.mp3` | Nr. 555246 „gust-mono.wav“ | hackerb9 |
+| `ev_boom1.mp3` | Nr. 784660 „Distant Explosion“ | VanEngelen |
+| `ev_boom2.mp3` | Nr. 275196 „distant explosion.wav“ | rcarpo |
+| `ev_thunder.mp3` | Nr. 581124 „Distant Thunder 3“ | Fission9 |
+| `ev_glass.mp3` | Nr. 333988 „distant falling glass/metal“ | Kostrava |
+| `ev_dog1.mp3` | Nr. 849570 „Dog Barking at Night“ | spirit.zip |
+| `ev_dog2.mp3` | Nr. 54545 „distant_dog.wav“ | Heigh-hoo |
 
 ## Gescannte Gegenstände und Pflanzen (Dateien `p_*.glb`)
 
@@ -321,3 +343,11 @@ aufgenommen und als gekreuzte Flächen aufgestellt (`tools/baumbild.py`, `tools/
 | `p_fern`, `p_shrub` | fern_02, shrub_03 |
 | `p_fir1`, `p_fir2`, `p_fir3` | fir_tree_01 (drei Bäume) |
 | `p_tree`, `p_tree2`, `p_tree3` | tree_small_02 (Laubbaum am Schlossplatz; Stamm und Äste vereinfacht, vom Laub bleibt ein Teil der Blätter unversehrt und vergrößert stehen) |
+| `p_treeb`, `p_treeb2` | jacaranda_tree (zweite Baumart am Schlossplatz, ebenso ausgedünnt) |
+| `p_treec`, `p_treec2` | island_tree_02 (dritte Baumart am Schlossplatz, ebenso ausgedünnt) |
+| `p_firs` | fir_sapling (Jungtannen im Wald, ausgedünnt) |
+| `p_nettle`, `p_weed`, `p_shrub2` | nettle_plant, weed_plant_02, shrub_02 |
+| `p_wheel`, `p_bed`, `p_crutch`, `p_medbox` | wheelchair_01, old_bed_frame, vintage_crutches_01, medical_box |
+| `p_shelf`, `p_desk`, `p_drawer`, `p_stool` | steel_frame_shelves_03, metal_office_desk, drawer_cabinet, metal_stool_01 |
+| `p_micro`, `p_chem`, `p_ext`, `p_sign` | industrial_microscope, chemistry_set, korean_fire_extinguisher_01, WetFloorSign_01 |
+| `p_cart`, `p_truck`, `p_gen`, `p_propane` | industrial_storage_cart, hand_truck, portable_generator, propane_tank |

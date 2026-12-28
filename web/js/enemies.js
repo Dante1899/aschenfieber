@@ -22,7 +22,8 @@ const V = new THREE.Vector3(), V2 = new THREE.Vector3(), Zax = new THREE.Vector3
 // ---------- Bewegung ----------
 // Gang je Typ: Schrittlänge, Anteil der Standphase, Fußhub, Grundbeugung, Kniestreckung am Aufsatz, Hüftschwung, Rumpfneigung zum Standbein, Beckendrehung
 // Aufgenommene Gangarten je Gegnertyp (Kürzel siehe tools/mocap.mjs): verletzt, torkelnd, schleppend; die Hetzer rennen verletzt
-const MOWALK = { shambler: ['wb_m', 'wd_m', 'ws_m', 'wi_f', 'wd_f'], spitter: ['wd_m', 'wd_f', 'wb_m'], runner: ['ri_m', 'ri_f'], brute: ['wb_m', 'ws_m'] };
+const MOWALK = { shambler: ['wb_m', 'wd_m', 'ws_m', 'wi_f', 'wd_f', 'zw_1', 'zw_2', 'zw_3', 'lp_1', 'zw_1', 'zw_3'], spitter: ['wd_m', 'wd_f', 'wb_m', 'zw_3'], runner: ['ri_m', 'ri_f'], brute: ['wb_m', 'ws_m', 'zw_5', 'zw_2'] };
+const MOATK = ['at_1', 'at_2', 'at_3']; // aufgenommene Schläge für Unbewaffnete
 const GAIT = {
   shambler: [0.5, 0.64, 0.05, 0.02, 1, 0.035, 3.0, 0.1], spitter: [0.46, 0.64, 0.04, 0.03, 1, 0.03, 2.5, 0.08], runner: [1.0, 0.42, 0.18, 0.07, 0.5, 0.015, 2, 0.16],
   brute: [0.7, 0.62, 0.08, 0.04, 1, 0.05, 2.2, 0.1], boss: [0.78, 0.62, 0.1, 0.04, 1, 0.05, 2, 0.1],
@@ -44,7 +45,9 @@ class Enemy {
     // Zustand der Bewegung: Schrittphase aus dem Weg, Federn für Treffer (Rumpf vor/zurück, seitlich, verdreht, Kopf, Einknicken)
     this.gait = GAIT[type]; this.amt = 0; this.stepA = 0; this.px = x; this.pz = z; this.pyaw = this.yaw; this.hipY = 0.92; if (G.q.models !== false) attachSkin(this, skin);
     // Aufgenommene Bewegung: je Figur ein eigener Gang und eine eigene Art zu stehen
-    this.mo = this.sk && MOWALK[type] ? { c: pick(this.sk.name === 'nurse' && type === 'shambler' ? ['wi_f', 'wb_f', 'wd_f'] : MOWALK[type]), i: pick(['id_1', 'id_2', 'id_3']), ph: Math.random(), ip: Math.random(), pp: 0, sd: 1, w: 0, a: 0, wa: [0, 0] } : null; this.leanS = T.lean; this.neckS = 0; this.ft = new Float32Array(6); this.bz = this.body.scale.z; this.atkS = 1; this.settle = 0;
+    this.mo = this.sk && MOWALK[type] ? { c: pick(this.sk.name === 'nurse' && type === 'shambler' ? ['wi_f', 'wb_f', 'wd_f'] : MOWALK[type]), i: pick(['id_1', 'id_2', 'id_3']), ph: Math.random(), ip: Math.random(), pp: 0, sd: 1, w: 0, a: 0, wa: [0, 0], o: null } : null; this.leanS = T.lean;
+    if (this.mo) { const c = mocapClip(this.mo.c), v = c.stride / c.d * T.scale; this.speed *= clamp(1.6 * v / this.speed, 0.6, 1); } // langsame Gangarten bremsen die Figur etwas, statt im Zeitraffer zu laufen
+    this.neckS = 0; this.ft = new Float32Array(6); this.bz = this.body.scale.z; this.atkS = 1; this.settle = 0;
     this.fl = { p: 0, pv: 0, r: 0, rv: 0, t: 0, tv: 0, h: 0, hv: 0, k: 0, kv: 0 };
     this.reach = T.reach + (this.weapon ? (this.weapon.kind === 'axe' ? 0.35 : 0.12) : 0); this.wdmg = this.weapon ? (this.weapon.kind === 'axe' ? 1.7 : 1.35) : 1; // Axt und Messer: mehr Reichweite, mehr Schaden
     this.maxHp = this.hp = T.hp * D.hp; this.armHp = clamp(T.hp * 0.42, 28, 70); this.legHp = clamp(T.hp * 0.6, 40, 95); this.bleed = []; this.crawl = false; this.crawlT = 0; this.speed = T.speed * D.speed * rand(0.9, 1.1); this.r = T.r;
@@ -164,6 +167,15 @@ class Enemy {
       mo.w = damp(mo.w, (this.state === 'stun' || charge || this.doom > 0 ? 0 : this.atk > 0 ? 0.55 : 1) * hit, 9, dt);
       for (let i = 0; i < 2; i++) { const rc = ty === 'shambler' || ty === 'spitter' ? ps.reach[i] * (this.active ? 1 : 0) : 0; mo.wa[i] = damp(mo.wa[i], busy ? 0 : mo.w * (1 - 0.8 * rc), 10, dt); }
       if (mo.w > 0.5) { const p1 = ((mo.ph % 1) + 1) % 1, pp = mo.pp; for (const sp of c.steps) if (pp <= p1 ? (sp > pp && sp <= p1) : (sp > pp || sp <= p1)) { mo.sd = -mo.sd; stepNow = mo.sd; } mo.pp = p1; this.si = Math.floor(w / Math.PI); } }
+    if (mo) { // einmalige Abläufe: Schlag (Oberkörper), Stolpern nach tödlichem Treffer oder Aufprall
+      let o = mo.o; const want = this.atk > 0 && !this.weapon && ty !== 'boss' ? 'atk' : this.doom > 0 ? 'doom' : this.state === 'stun' ? 'stun' : null;
+      if (want && (!o || o.kind !== want)) { const id = want === 'atk' ? pick(MOATK) : 'st_1', c = mocapClip(id); o = mo.o = { kind: want, c: id, up: want === 'atk' ? 1 : 0, t: 0, w: 0, pull: 0, mir: want === 'atk' ? (c.arm === 1) !== (this.atkS > 0) : Math.random() < 0.5 }; }
+      if (o) { const c = mocapClip(o.c);
+        if (o.kind === 'atk' && want === 'atk') { const a = Math.min(this.atk, 1); o.t = a < 0.55 ? a / 0.55 * c.ev : c.ev + (a - 0.55) / 0.45 * (1 - c.ev); o.w = smooth(0, 0.18, a) * (1 - smooth(0.82, 1, a)); }
+        else if (o.kind === 'doom' && want === 'doom') { o.t = clamp(1 - this.doom / this.doom0, 0, 1) * 0.8; o.w = damp(o.w, 0.9, 12, dt); }
+        else if (o.kind === 'stun' && want === 'stun') { o.t = Math.min(1, o.t + dt / c.d); o.w = damp(o.w, o.t < 0.9 ? 0.9 : 0, 10, dt); }
+        else { o.w = damp(o.w, 0, 12, dt); if (o.w < 0.01) mo.o = null; } }
+    }
     if (!stepNow && !(mo && mo.w > 0.5)) { const si = Math.floor(w / Math.PI); if (si !== this.si) { if (this.si !== undefined) stepNow = (si & 1) ? 1 : -1; this.si = si; } }
     { if (stepNow) { const sd = stepNow; if (this.stepA > 0.3 && this.root.visible) { const big = ty === 'brute' || ty === 'boss', sy = Math.sin(this.yaw), cy = Math.cos(this.yaw); if (G.player && Math.hypot(G.player.pos.x - this.pos.x, G.player.pos.z - this.pos.z) < 13) Audio.estep(this.pos, big, G.level.theme.step); FX.dust(this.pos.x + cy * 0.14 * sd, this.pos.z - sy * 0.14 * sd, (big ? 1.1 : ty === 'runner' ? 0.7 : 0.3) * (charge ? 1.6 : 1) * this.stepA, -sy * A * 0.3, -cy * A * 0.3); } } }
     const a = this.atk, k = a > 0 ? Math.sin(Math.min(a, 1) * Math.PI) : 0, wu = a > 0 ? smooth(0, 0.35, a) * (1 - smooth(0.4, 0.6, a)) : 0, st = a > 0 ? smooth(0.4, 0.6, a) * (1 - smooth(0.75, 1, a)) : 0; // Ausholen, Zuschlagen
@@ -228,6 +240,9 @@ class Enemy {
   updateDead(dt) {
     const D = this.dp, dir = this.dieDir, sc = this.T.scale, F = this.fl, h = Math.min(dt, 0.033);
     for (const k of SPR) { const v = k + 'v'; F[v] += (-F[k] * 95 - F[v] * 9) * h; F[k] += F[v] * h; }
+    { const mo = this.mo, o = mo && mo.o; // aufgenommener Sturz: läuft einmal durch, zieht zum Aufschlag an die Stelle des Gerüsts und gibt am Boden weich an dessen Ruhelage ab
+      if (o && o.kind === 'die') { const c = mocapClip(o.c); o.t += dt / c.d; o.pull = smooth(0, c.ev, o.t); o.w = o.t < 1.05 ? damp(o.w, 1, 16, dt) : damp(o.w, 0, 3, dt); if (o.t > 1.05 && o.w < 0.01) mo.o = null; }
+      else if (o) mo.o = null; }
     if (this.dieT < 1) this.dieT = Math.min(1, this.dieT + dt / this.dieDur); else this.settle += dt;
     if (this.crawl && this.settle < 1.5) { // ein Kriecher sackt nur noch zusammen
       const D2 = this.dp; this.hipY = damp(this.hipY, 0.11, 6, dt); this.hips.position.y = this.hipY; this.hips.rotation.x = damp(this.hips.rotation.x, 1.5, 6, dt); this.hips.rotation.y = damp(this.hips.rotation.y, D2.ty * 0.4, 4, dt);
@@ -375,7 +390,12 @@ export const En = {
       e.dk = e.crawl || gib || zone === 'torso' ? 'fall' : big ? pick(['fall', 'knees', 'stagger']) : hv && near < 12 && Math.random() < 0.55 ? 'flip' : zone === 'head' ? pick(['crumple', 'knees', 'spin', 'fall']) : pick(['spin', 'stagger', 'knees', 'crumple', 'fall', src === 'rifle' ? 'flip' : 'spin']);
       if (e.dk === 'flip') { const L = G.level, fx = Math.sin(e.yaw) * e.dieDir, fz = Math.cos(e.yaw) * e.dieDir, tr = rand(0.8, 1.6); e.dieDur = rand(1.0, 1.15); e.dhop = rand(0.5, 0.9) * sc;
         if (!L.circleSolid(e.bx + fx * (tr + 0.9 * sc), e.bz + fz * (tr + 0.9 * sc), 0.3) && !L.circleSolid(e.bx + fx * tr * 0.5, e.bz + fz * tr * 0.5, 0.3)) e.dtr = tr; }
-      else if (e.dk !== 'fall') e.dieDur = (e.dk === 'crumple' ? rand(0.9, 1.1) : e.dk === 'knees' ? rand(1.5, 1.8) : e.dk === 'spin' ? rand(1.25, 1.5) : rand(1.6, 1.9)) * (big ? 1.2 : 1);
+      if (e.mo) e.mo.o = null;
+      // Aufgenommener Sturz nach hinten (die Füße fliegen nach vorn weg) statt des berechneten: das Gerüst fällt darunter schlicht um und übernimmt am Boden
+      if (e.mo && e.sk && !globalThis.__noMocap && !e.crawl && !gib && zone !== 'torso' && !big && e.dk !== 'flip' && e.dieDir < 0 && Math.random() < (globalThis.__mocapFall === undefined ? 0.45 : globalThis.__mocapFall)) {
+        const id = 'fl_b', c = mocapClip(id); e.dk = 'fall'; e.dkm = id; e.dieDur = Math.max(0.45, c.d * c.ev); e.mo.o = { kind: 'die', c: id, up: 0, t: 0, w: 0, pull: 0, mir: Math.random() < 0.5 }; }
+      else e.dkm = null;
+      if (e.dk === 'flip') {} else if (e.dk !== 'fall') e.dieDur = (e.dk === 'crumple' ? rand(0.9, 1.1) : e.dk === 'knees' ? rand(1.5, 1.8) : e.dk === 'spin' ? rand(1.25, 1.5) : rand(1.6, 1.9)) * (big ? 1.2 : 1);
     }
     if (gib) this.burst(e, dir);
     else if (zone === 'torso') { e.dieDur = 0.85; this.tear(e, dir); }
@@ -406,6 +426,7 @@ export const En = {
   },
   // Der Körper zerplatzt: Glieder und Fleisch fliegen, übrig bleibt eine Lache
   burst(e, dir) {
+    if (e.mo) e.mo.o = null;
     const boss = e.type === 'boss', near = Math.hypot(e.pos.x - G.player.pos.x, e.pos.z - G.player.pos.z);
     if (!boss && e.root.visible) this.scatter(e, dir, 5.5);
     V.set(e.pos.x, (e.crawl ? 0.3 : e.headY * 0.6), e.pos.z); FX.gibs(V, boss ? 34 : 20, boss ? 9 : 6.5, null, 1.15); if (near < 3) G.ui.splat(5);
@@ -415,6 +436,7 @@ export const En = {
   },
   // Der Oberkörper wird weggerissen: Becken und Beine stehen noch einen Augenblick
   tear(e, dir) {
+    if (e.mo) e.mo.o = null;
     const sc = e.T.scale, col = CLOTH[e.sk ? e.sk.name : 'none'] || CLOTH.none, had = !e.headless; if (had) e.headPos(V3);
     const st = skinCut(e, 'torso', 0, null, V); e.torn = true; e.headless = true; e.head.visible = false; e.fountain = 0;
     for (const b of e.bleed) if (b.up) b.o.visible = false;

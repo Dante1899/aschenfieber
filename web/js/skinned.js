@@ -18,13 +18,18 @@ const MGROUP = MOCAP_KEYS.map(k => k === 'S0' || k === 'E0' ? 1 : k === 'S1' || 
 export function mocapClip(id) {
   let c = CLIPS[id]; if (c) return c; const m = MOCAP[id]; if (!m) return null;
   const dec = (t) => { const b = atob(t), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return new Int16Array(a.buffer); };
-  return (CLIPS[id] = { n: m.n, d: m.d, stride: m.stride, steps: m.steps, q: dec(m.q), hip: dec(m.hip) });
+  return (CLIPS[id] = { n: m.n, d: m.d, stride: m.stride, steps: m.steps, one: !!m.one, ev: m.ev || 0, arm: m.arm || 0, q: dec(m.q), hip: dec(m.hip) });
 }
-function mocapSample(c, ph, out, hip) {
-  const f = (((ph % 1) + 1) % 1) * c.n, i0 = Math.floor(f) % c.n, i1 = (i0 + 1) % c.n, u = f - Math.floor(f), q = c.q, h = c.hip, k = 1 / 32767;
-  for (let j = 0; j < NK; j++) { const a = (i0 * NK + j) * 4, b = (i1 * NK + j) * 4; QA.set(q[a] * k, q[a + 1] * k, q[a + 2] * k, q[a + 3] * k); QB.set(q[b] * k, q[b + 1] * k, q[b + 2] * k, q[b + 3] * k); out[j].copy(QA).slerp(QB, u).normalize(); }
-  hip.set(h[i0 * 3] + (h[i1 * 3] - h[i0 * 3]) * u, h[i0 * 3 + 1] + (h[i1 * 3 + 1] - h[i0 * 3 + 1]) * u, h[i0 * 3 + 2] + (h[i1 * 3 + 2] - h[i0 * 3 + 2]) * u).multiplyScalar(1e-4);
+// Haltung eines Clips. ph: Anteil des Durchlaufs (Schleifen laufen um, einmalige Abläufe bleiben am Ende stehen); mir: seitenverkehrt
+function mocapSample(c, ph, out, hip, mir = false) {
+  const f = c.one ? Math.min(Math.max(ph, 0), 1) * (c.n - 1) : (((ph % 1) + 1) % 1) * c.n, i0 = Math.min(Math.floor(f), c.n - 1), i1 = c.one ? Math.min(i0 + 1, c.n - 1) : (i0 + 1) % c.n, u = f - Math.floor(f), q = c.q, h = c.hip, k = 1 / 32767;
+  for (let j = 0; j < NK; j++) { const a = (i0 * NK + j) * 4, b = (i1 * NK + j) * 4; QA.set(q[a] * k, q[a + 1] * k, q[a + 2] * k, q[a + 3] * k); QB.set(q[b] * k, q[b + 1] * k, q[b + 2] * k, q[b + 3] * k); const o = out[mir ? MSWAP[j] : j].copy(QA).slerp(QB, u).normalize(); if (mir) o.set(o.x, -o.y, -o.z, o.w); }
+  hip.set(h[i0 * 3] + (h[i1 * 3] - h[i0 * 3]) * u, h[i0 * 3 + 1] + (h[i1 * 3 + 1] - h[i0 * 3 + 1]) * u, h[i0 * 3 + 2] + (h[i1 * 3 + 2] - h[i0 * 3 + 2]) * u).multiplyScalar(1e-4); if (mir) hip.x = -hip.x;
 }
+// Spiegelpartner je Gelenk (rechts ↔ links) und Gewicht für Abläufe, die nur den Oberkörper führen (Angriffe)
+const MSWAP = MOCAP_KEYS.map(k => { const m = /^([SELKF])([01])$/.exec(k); return m ? MOCAP_KEYS.indexOf(m[1] + (1 - +m[2])) : MOCAP_KEYS.indexOf(k); });
+const MUP = MOCAP_KEYS.map(k => k[0] === 'S' || k[0] === 'E' ? 1 : k === 'T' ? 0.8 : k === 'N' ? 0.6 : k === 'H' ? 0.2 : 0);
+const QT = new THREE.Quaternion(), QTI = new THREE.Quaternion(), EU = new THREE.Euler(), V4 = new THREE.Vector3();
 
 // Welche Figuren ein Gegnertyp tragen kann
 export const SKINS = { shambler: ['scrubs', 'doctor', 'nurse', 'patient'], runner: ['runner'], spitter: ['spitter'], brute: ['brute'] };
@@ -126,6 +131,17 @@ export function updateSkin(e) {
     if (ci) { mocapSample(ci, mo.ip, MQI, MHI); for (let j = 0; j < NK; j++) MQ[j].copy(MQI[j].slerp(MQ[j], mo.a)); MH.copy(MHI.lerp(MH, mo.a)); }
     for (let j = 0; j < NK; j++) { const g = MGROUP[j], w = g === 0 ? mo.w : g === 3 ? mo.w * 0.45 : mo.wa[g - 1]; if (w > 0.004) d[MOCAP_KEYS[j]].slerp(MQ[j], w); }
     MH.y *= T.hipRest; MH.y = Math.min(MH.y, e.hips.position.y + 0.06); hipP.lerp(MH, mo.w);
+  }
+  // Einmaliger Ablauf darüber: Angriff (nur Oberkörper), Stolpern, Sturz. Ganzkörper-Abläufe gelten im aufrechten Rahmen der Figur:
+  // kippt das Gerüst im Sturz seine Wurzel, wird diese Neigung herausgerechnet, damit die Aufnahme nicht doppelt fällt.
+  const o = mo && mo.o;
+  if (o && o.w > 0.004 && !globalThis.__noMocap) {
+    const c = mocapClip(o.c); mocapSample(c, o.t, MQ, MH, o.mir); MH.y *= T.hipRest;
+    if (o.up) { for (let j = 0; j < NK; j++) { const w = o.w * MUP[j]; if (w > 0.004) d[MOCAP_KEYS[j]].slerp(MQ[j], w); } }
+    else { QT.setFromEuler(EU.set(e.root.rotation.x, 0, e.root.rotation.z, 'YXZ')); QTI.copy(QT).invert();
+      for (let j = 0; j < NK; j++) d[MOCAP_KEYS[j]].slerp(QB.copy(QTI).multiply(MQ[j]), o.w);
+      if (o.pull > 0) { V4.copy(e.hips.position).applyQuaternion(QT); MH.x += (V4.x - MH.x) * o.pull; MH.z += (V4.z - MH.z) * o.pull; } // zum Aufschlag hin dorthin, wo das Gerüst liegen wird
+      MH.y -= e.root.position.y; hipP.lerp(MH.applyQuaternion(QTI), o.w); }
   }
   d.HT.copy(d.H).slerp(d.T, 0.5); d.TN.copy(d.T).slerp(d.N, 0.5);
   for (let i = 0; i < n.length; i++) {
