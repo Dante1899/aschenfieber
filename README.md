@@ -70,7 +70,7 @@ am Formkastenlager unter der Kranbahn vorbei zum Bahndamm. Auch hier ist die Tag
 | 5 Garten | Vier Brutnester in Park und Friedhof zerschießen oder sprengen. Aus manchen kriecht noch etwas heraus. Erst dann geht das Kapellentor auf. |
 | 6 Eisenwerk | Drei Dieselkanister auf dem Werksgelände suchen und das Notstromaggregat am Tor betanken; ohne Strom fährt das Tor am Bach nicht. |
 
-Stationen, Schieber und die Signalfackel bedient man mit der Taste *Benutzen*. Unter dem Ziel oben links steht der Stand (zum Beispiel „1/3“),
+Schlüsselkarten, die man trägt, stehen als farbige Marken unter dem Ziel und der Aufgabenzeile. Stationen, Schieber und die Signalfackel bedient man mit der Taste *Benutzen*. Unter dem Ziel oben links steht der Stand (zum Beispiel „1/3“),
 ein Balken oben in der Mitte zeigt laufende Vorgänge und ablaufende Zeit. Die Aufgaben stehen je Kapitel im Feld `tasks` in `web/js/levels.js`;
 die fünf Arten (einsammeln und einsetzen, Schieber, Nester, Stellung halten, Flucht) lassen sich dort frei kombinieren.
 
@@ -84,6 +84,10 @@ vom Boden aus halten sie weiter auf. Fahrzeuge, Bäume und alles Höhere bleiben
 **Wunden.** Auch Pistole und Maschinenpistole reißen jetzt sichtbare Wunden: ein ausgerissener Krater mit einem Ring aus rohem Fleisch und sternförmigen Rissen,
 auf der Rückseite die größere Austrittswunde, dazu Blutspritzer an der Wand dahinter und herausgerissene Fetzen. Ein Teil der Treffer geht als Loch durch
 den Körper (Pistole etwa jeder dritte Rumpftreffer, Sturmgewehr und Revolver immer). Arme und Beine reißen bei kleinen Kalibern früher ab als zuvor.
+
+**Treffer sind zu hören.** Jeder Treffer löst einen Laut aus: leichte Treffer ein Stöhnen oder kurzes Aufjaulen, schwere (Sturmgewehr, Revolver, Schrot,
+Kopftreffer) einen Schrei; Koloss und Endgegnerin knurren oder brüllen. Der Laut setzt einen Augenblick nach dem Knall ein und ist lauter als zuvor.
+Es sind dieselben Aufnahmen wie für die übrigen Stimmen, in anderer Tonhöhe abgespielt. Nicht angehört (die Entwicklungsumgebung hat keinen Ton).
 
 **Blaulicht.** Streifenwagen und Rettungswagen tragen einen flachen Lichtbalken mit zwei Hälften, die im Doppelblitz abwechselnd aufleuchten, und werfen
 dabei blaues Licht auf Straße, Fassaden und Figuren. Brennt ein Wagen aus, erlischt der Balken.

@@ -60,7 +60,7 @@ body[data-screen="none"] #hud { display: block; }
 #radar b { display: block; margin-top: 3px; font-size: 13px; font-weight: 600; letter-spacing: 0.06em; }
 #radar small { display: block; font: 11px ui-monospace, Menlo, Consolas, monospace; color: var(--ash); }
 body.touch #radar { top: calc(70px + var(--st)); width: 104px; } body.touch #radar canvas { width: 104px; height: 104px; }
-#keys { position: absolute; left: calc(35px + var(--sl)); top: calc(78px + var(--st)); display: flex; gap: 8px; }
+#keys { display: flex; gap: 8px; margin-top: 10px; } #keys:empty { display: none; } /* die Karten stehen unter dem Zieltext, wie lang er auch ist */
 #keys i { width: 30px; height: 19px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.5); box-shadow: 0 0 10px currentColor; background: currentColor; }
 #keys .kx { color: #e0261a; } #keys .ky { color: #2a7bff; }
 #toasts { position: absolute; left: 50%; top: calc(72px + var(--st)); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(90vw, 520px); }
@@ -209,9 +209,8 @@ select { background: var(--ink); border: 1px solid var(--line); padding: 6px 8px
   <div id="dmgdir"></div>
   <div id="gore"></div>
   <div id="lens"></div>
-  <div id="objective"><span>Ziel</span><p id="obj-text"></p><em id="obj-task" hidden></em></div>
+  <div id="objective"><span>Ziel</span><p id="obj-text"></p><em id="obj-task" hidden></em><div id="keys"></div></div>
   <div id="taskbar"><span id="taskbar-text"></span><div><i id="taskbar-fill"></i></div></div>
-  <div id="keys"></div>
   <div id="radar"><canvas id="radar-cv" width="264" height="264"></canvas><b id="radar-goal"></b><small id="radar-pos"></small></div>
   <div id="toasts"></div>
   <div id="wmark"><i></i><span id="wmark-text"></span></div>

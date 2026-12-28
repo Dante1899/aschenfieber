@@ -364,7 +364,12 @@ export const En = {
     if (zone === 'weak') FX.ember(point);
     if (limb) { limb.dmg = (limb.dmg || 0) + dmg * (LIMBW[src] || 1); if (limb.dmg >= (isArm ? e.armHp : e.legHp)) this.dismember(e, limb, isArm, dir, src, e.hp <= 0); }
     if (e.type === 'boss') G.ui.bossHp(clamp(e.hp / e.maxHp, 0, 1));
-    if (e.hp > 0 && src !== 'doom' && G.time - (e.painAt || -9) > 0.8 && Math.random() < 0.5) { e.painAt = G.time; Audio.voice(e.pos, e.type === 'brute' || e.type === 'boss' ? 'growl' : 'pain'); } // getroffen: kurzer Schmerzlaut
+    // Getroffen: jeder Treffer ist zu hören. Schwere Treffer (großes Kaliber, Schrot, Kopf) lassen aufschreien, leichte stöhnen oder kurz aufjaulen;
+    // Koloss und Endgegnerin knurren oder brüllen. Der Laut setzt einen Augenblick nach dem Schuss ein, damit der Knall ihn nicht verdeckt.
+    if (e.hp > 0 && src !== 'doom' && G.time - (e.painAt || -9) > (e.painGap || 0.45)) {
+      const big = e.type === 'brute' || e.type === 'boss', hard = dmg >= 30 || zone === 'head' || src === 'shotgun' || src === 'magnum', kind = big ? (hard && Math.random() < 0.5 ? 'roar' : 'growl') : hard ? 'scream' : Math.random() < 0.65 ? 'pain' : 'groan';
+      e.painAt = G.time; e.painGap = big ? 1.0 : hard ? 0.7 : 0.45; Audio.voice(e.pos, kind, 0.07);
+    }
     if (e.hp <= 0) {
       if (e.doom > 0) { if (G.time === e.doomAt && src === e.doomSrc) return false; this.kill(e, zone, dir, point, src, total); return true; } // schon tödlich getroffen: der nächste Treffer wirft ihn um
       // Tödlicher Rumpftreffer mit schwerem Kaliber: Er taumelt noch ein, zwei Schritte, bevor er zusammenbricht.

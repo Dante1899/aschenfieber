@@ -80,7 +80,8 @@ const VOICE = {
   boss:   { f: [32, 36], d: [2.3, 2.6], v: ['a', 'o'], fry: 0.8, br: 0.3, vol: 1.8, bend: [1.2, 0.6], dr: 6, size: 0.72 },
   die:    { f: [85, 118], d: [0.9, 1.4], v: ['a', 'u'], fry: 0.6, br: 0.3, vol: 0.7, bend: [0.9, 0.45], dr: 3, gurgle: 1 },
   gurgle: { f: [58, 80], d: [0.6, 1.0], v: ['u', 'o'], fry: 0.95, br: 0.5, vol: 0.5, bend: [0.9, 0.5], dr: 3, gurgle: 1 },
-  pain:   { f: [115, 165], d: [0.2, 0.34], v: ['ae', 'a'], fry: 0.3, br: 0.3, vol: 0.65, bend: [1.15, 0.8], dr: 4 },
+  pain:   { f: [115, 165], d: [0.2, 0.34], v: ['ae', 'a'], fry: 0.3, br: 0.3, vol: 0.9, bend: [1.15, 0.8], dr: 4 },
+  scream: { f: [210, 300], d: [0.45, 0.7], v: ['ae', 'e'], fry: 0.25, br: 0.4, vol: 1.05, bend: [1.4, 0.85], dr: 6 },
   bite:   { f: [80, 115], d: [0.3, 0.48], v: ['ae', 'a'], fry: 0.8, br: 0.35, vol: 0.75, bend: [1.25, 0.8], dr: 6 },
   spit:   { f: [130, 150], d: [0.33, 0.38], v: ['e', 'o'], fry: 0.3, br: 0.4, vol: 0.65, bend: [1.2, 0.8], dr: 4 },
 };
@@ -200,7 +201,8 @@ const VOICE_S = {
   boss:   { n: ['zr_1', 'zr_2', 'zr_3'], r: [0.55, 0.66], g: 0.9, dbl: 1 },
   die:    { n: ['zo_1', 'zo_2', ...ZM.slice(4)], r: [0.95, 1.1], g: 0.62, end: 0.62 },
   gurgle: { n: ['pg_1', 'pg_3', 'pg_5', 'pg_7', 'pg_8', 'pg_10'], r: [0.5, 0.62], g: 0.5, end: 0.7 },
-  pain:   { n: ['pg_2', 'pg_4', 'pg_6', 'pg_9', 'zo_5'], r: [0.85, 1.1], g: 0.52 },
+  pain:   { n: ['pg_2', 'pg_4', 'pg_6', 'pg_9', 'zo_5'], r: [0.85, 1.1], g: 0.72 },
+  scream: { n: ['zr_4', 'zr_5', 'pg_9', 'pg_4', 'zo_3', 'zo_5'], r: [1.0, 1.28], g: 0.85 },
   bite:   { n: ['pg_1', 'pg_3', 'pg_5', 'zr_5', 'zo_4'], r: [0.8, 1.0], g: 0.55 },
   spit:   { n: ['ga_1', 'ga_2', 'pg_2', 'pg_6'], r: [0.8, 1.0], g: 0.55 },
 };
@@ -452,8 +454,8 @@ export const Audio = {
 
   // ---------- Kreaturen ----------
   // Stimme eines Befallenen: Stimmbänder (Sägezahn, eine Oktave tiefer ein zweiter), Knarren, Hauch, drei wandernde Formanten
-  voice(pos, kind = 'groan') {
-    if (!this.ready || (voices >= 7 && kind !== 'boss')) return; const t = now(), P = VOICE[kind] || VOICE.groan;
+  voice(pos, kind = 'groan', delay = 0) {
+    if (!this.ready || (voices >= (kind === 'pain' || kind === 'scream' ? 11 : 7) && kind !== 'boss')) return; const t = now() + delay, P = VOICE[kind] || VOICE.groan; // Schmerzlaute gehen auch im Gedränge nicht unter
     { const V = VOICE_S[kind] || VOICE_S.groan, name = among('v_' + kind, V.n); // Aufnahme einer Stimme, in der Tonhöhe leicht verschoben – jede klingt etwas anders
       if (name) { const rate = rand(V.r[0], V.r[1]), pv = at(pos, P.vol * 0.55, kind === 'boss' ? 1 : 0.5, 4, 1.1), r = smp(name, { t, rate, rate2: V.end ? rate * V.end : 0, gain: V.g, dest: pv });
         if (V.dbl) smp(among('v_boss2', V.n), { t: t + 0.05, rate: rate * 0.75, gain: V.g * 0.7, dest: pv });
