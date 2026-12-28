@@ -4,8 +4,8 @@ Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS
 
 ## Mac: herunterladen und starten
 
-**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 198 MB) ·
-**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 202 MB) · macOS 13 oder neuer
+**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](../../raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 198 MB) ·
+**[⬇ für ältere Macs mit Intel-Prozessor](../../raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 202 MB) · macOS 13 oder neuer
 
 Welcher Mac? Apfel-Menü → *Über diesen Mac*: steht dort „Chip: Apple M…“, die erste Datei nehmen, bei „Prozessor: Intel“ die zweite.
 
@@ -25,7 +25,7 @@ Die bisherige Mac-Fassung zum Selbstbauen mit Xcode gibt es weiterhin, siehe [IN
 
 ## Windows: herunterladen und starten
 
-**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 222 MB, Windows 10 und 11, 64 Bit)
+**[⬇ Aschenfieber für Windows herunterladen](../../raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 222 MB, Windows 10 und 11, 64 Bit)
 
 1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
 2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.

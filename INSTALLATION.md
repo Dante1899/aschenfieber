@@ -13,7 +13,7 @@ Aschenfieber ist ein Survival-Horror-Shooter aus der Ich-Perspektive. Das Spiel 
 **Voraussetzungen:** Windows 10 oder 11 (64 Bit), eine Grafikkarte mit aktuellem Treiber, rund 700 MB freier Speicher.
 Eine Installation, Administratorrechte oder eine Internetverbindung beim Spielen sind nicht nötig.
 
-1. **Herunterladen:** [Aschenfieber-Windows-x64.zip](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip) (rund 222 MB).
+1. **Herunterladen:** [Aschenfieber-Windows-x64.zip](../../raw/main/downloads/Aschenfieber-Windows-x64.zip) (rund 222 MB).
    Die Datei liegt im Ordner [`downloads/`](downloads) des Projekts; dort führt die Schaltfläche *Download raw file* zum selben Ziel.
 2. **Entpacken:** Rechtsklick auf die ZIP-Datei → *Alle extrahieren…* → Zielordner wählen, zum Beispiel `Dokumente\Spiele`.
    Das Spiel nicht direkt aus der ZIP-Datei starten – es findet dann seine Dateien nicht.
@@ -37,8 +37,8 @@ Eine Installation, Administratorrechte oder eine Internetverbindung beim Spielen
 
 ### Fertiges Paket
 
-- Macs mit M-Prozessor (Apple Silicon): [Aschenfieber-Mac-AppleSilicon.zip](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip) (rund 198 MB)
-- ältere Macs mit Intel-Prozessor: [Aschenfieber-Mac-Intel.zip](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip) (rund 202 MB)
+- Macs mit M-Prozessor (Apple Silicon): [Aschenfieber-Mac-AppleSilicon.zip](../../raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip) (rund 198 MB)
+- ältere Macs mit Intel-Prozessor: [Aschenfieber-Mac-Intel.zip](../../raw/main/downloads/Aschenfieber-Mac-Intel.zip) (rund 202 MB)
 
 Welcher Mac es ist, steht im Apfel-Menü unter *Über diesen Mac* („Chip: Apple M…“ oder „Prozessor: Intel“).
 
@@ -61,7 +61,7 @@ braucht eine Signatur mit einem Apple-Entwicklerkonto.
 
 Mit Xcode (kostenlos im Mac App Store) entsteht die eigentliche Mac-App:
 
-1. Auf der [Startseite des Projekts](https://github.com/henryupmeyer-cloud/aschenfieber) *Code* → *Download ZIP* wählen und die Datei entpacken.
+1. Auf der [Startseite des Projekts](../../) *Code* → *Download ZIP* wählen und die Datei entpacken.
 2. `apple/Aschenfieber.xcodeproj` mit Xcode 15 oder neuer öffnen.
 3. Links das Projekt *Aschenfieber* anklicken, unter *Signing & Capabilities* bei *Team* die eigene Apple-ID wählen
    (*Add an Account…*, falls noch keine eingetragen ist) und die Bundle-ID `com.example.aschenfieber` in etwas Eigenes ändern.
@@ -113,7 +113,7 @@ Auf iPhone und iPad wird über Tasten auf dem Bildschirm gesteuert. Die vollstä
 Das Windows-Paket wurde unter Linux gebaut und dort automatisiert geprüft (Laden, Kapitelstart, Vollbild, Beenden, Spielstand).
 Unter Windows selbst ist es noch nicht erprobt. Die mit Xcode gebaute Mac-Fassung läuft nach Rückmeldung auf einem Mac; das fertige Mac-Paket zum Herunterladen
 wurde unter Linux gebaut und auf keinem Mac gestartet (geprüft sind nur Aufbau der App, Prozessorart und die Signaturangaben der Programme). iPhone und iPad sind ungeprüft.
-Fehler bitte unter [Issues](https://github.com/henryupmeyer-cloud/aschenfieber/issues) melden.
+Fehler bitte unter [Issues](../../issues) melden.
 
 ## Lizenzen
 
