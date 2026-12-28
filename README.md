@@ -4,8 +4,8 @@ Survival-Horror-Shooter aus der Ich-Perspektive (ab 18) für Windows, macOS, iOS
 
 ## Mac: herunterladen und starten
 
-**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 196 MB) ·
-**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 200 MB) · macOS 13 oder neuer
+**[⬇ Aschenfieber für Mac mit M-Prozessor (Apple Silicon)](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-AppleSilicon.zip)** (ZIP, 197 MB) ·
+**[⬇ für ältere Macs mit Intel-Prozessor](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Mac-Intel.zip)** (ZIP, 201 MB) · macOS 13 oder neuer
 
 Welcher Mac? Apfel-Menü → *Über diesen Mac*: steht dort „Chip: Apple M…“, die erste Datei nehmen, bei „Prozessor: Intel“ die zweite.
 
@@ -25,7 +25,7 @@ Die bisherige Mac-Fassung zum Selbstbauen mit Xcode gibt es weiterhin, siehe [IN
 
 ## Windows: herunterladen und starten
 
-**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 220 MB, Windows 10 und 11, 64 Bit)
+**[⬇ Aschenfieber für Windows herunterladen](https://github.com/henryupmeyer-cloud/aschenfieber/raw/main/downloads/Aschenfieber-Windows-x64.zip)** (ZIP, 221 MB, Windows 10 und 11, 64 Bit)
 
 1. **Herunterladen:** auf den Link oben klicken. Meldet der Browser „selten heruntergeladen“, im Download-Menü *Behalten* wählen.
 2. **Entpacken:** im Ordner *Downloads* Rechtsklick auf `Aschenfieber-Windows-x64.zip` → *Alle extrahieren…* → *Extrahieren*.
@@ -182,7 +182,7 @@ web/js/weapons.js     Waffen (Modelle aus Dateien, Hände, Ersatzmodelle), Schus
 web/js/player.js      Bewegung, Sprung, Lampe, Schaden, Kamera (Ego und über die Schulter)
 web/js/avatar.js      Spielfigur der Schulteransicht: Schrittfolge, Arme greifen die Waffe, Zusammenbruch
 web/js/grenade.js     Handgranate: Modell, Wurf, Flugbahn mit Abprallen, Zeitzünder
-web/js/fx.js          Partikel (Rauch, Flammen und Staub mit Wolkenformen, weich in die Szene geblendet), Blut, Einschüsse, Hülsen, Regen
+web/js/fx.js          Partikel (Rauch und Staub mit Wolkenformen, weich in die Szene geblendet), Flammen und Explosionen als Bildfolgen, Blut, Einschüsse, Hülsen, Regen
 web/js/audio.js       Ton: spielt die Aufnahmen aus snd.pack ab (Schüsse, Explosionen, Stimmen, Schritte, Einschläge), mischt berechnete
                       Schichten dazu und blendet die Musikstücke aus mus/ ineinander; ohne Aufnahmen läuft alles berechnet.
                       Wände dämpfen, was dahinter klingt; der Hall richtet sich nach dem freien Raum um den Spieler; je Kapitel
@@ -276,6 +276,13 @@ Die Skripte brauchen Playwright mit Chromium.
   Figur ist aus der Nähe sichtbar einfacher. Fuchs und Rehe im Garten, Tauben, kreisende Vögel und Fledermäuse sind
   berechnete Figuren. Ein frei verwendbares, animiertes Katzenmodell war nicht zu finden. Die Tiere flüchten vor Lärm
   und Explosionen und sind verwundbar.
+- **Flammen und Explosionen:** Brände (Wracks, in Brand geschossene Wagen, Nachbrand einer Explosion) zeigen Bildfolgen
+  aus einer Feuersimulation (CC0, siehe Lizenzliste) auf Flächen, die sich zur Kamera drehen; jede Fläche läuft mit eigenem
+  Versatz und Tempo. Der Feuerball einer Explosion ist ebenfalls eine solche Bildfolge (aufquellen, zerreißen, schwarzer
+  Rauch). Über den zwei nächsten Bränden flimmert die Luft. Es sind Bilder, kein berechnetes Feuer: die Flammen greifen
+  nicht auf andere Gegenstände über, werfen kein eigenes Schattenspiel über das Flackerlicht hinaus und wiederholen sich
+  nach rund drei Sekunden. Kerzen haben eine berechnete, ruhige Flamme. Sehr helle Glanzpunkte werden begrenzt, damit
+  ein Explosionsblitz direkt an glänzendem Lack keinen Farbfehler im Bild erzeugt.
 - **Aufgewirbelter Staub:** Schritte (deutlich erst im Sprint), Absprung und Landung, Schritte und Stürze der Gegner,
   aufschlagende Glieder, abprallende Granaten und der Mündungsknall dicht über dem Boden wirbeln Staub auf. Menge und
   Farbe richten sich nach dem Untergrund (viel auf Erde und Pflaster, wenig auf feuchtem Beton und Laborboden); im Wasser

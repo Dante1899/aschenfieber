@@ -108,6 +108,19 @@ gewöhnlichen Helligkeitsumfang umgerechnet.
 `cobble`, `plaster`, `iplaster`, `brick`, `concrete`, `tiles`, `ground`); `_h` = Höhenkarte aus der Displacement-Karte
 derselben Vorlage, auf volle Spanne gestreckt (für `sandstone`, `cobble`, `brick`, `stone`, `rock`).
 
+## Flammen und Explosionen (Dateien `tex/fx_*.jpg`)
+
+Bildfolgen aus Feuersimulationen, von Unity Technologies unter **CC0 1.0** veröffentlicht („Free VFX Image Sequences &
+Flipbooks“, https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks). Bezogen aus der öffentlichen
+Sammlung https://github.com/ezEngine/content (Ordner `ParticleFX/Unity`), deren Begleitdatei dieselbe Lizenz und Quelle
+nennt; die Seite von Unity selbst war aus der Bauumgebung nicht abrufbar.
+
+| Datei | Vorlage | Bearbeitung |
+|---|---|---|
+| `fx_flame.jpg` | Flame03-hollow_16x4 (80 Bilder in 16 × 5) | neu als JPG gespeichert |
+| `fx_flame2.jpg` | SmallFlame01_16x4 (64 Bilder in 16 × 4) | Deckkraft in die Farbe eingerechnet, als JPG gespeichert |
+| `fx_boom.jpg` | Explosion02HD_5x5 (25 Bilder) | auf 1280 Pixel verkleinert; links Farbe, rechts Deckkraft |
+
 ## MIT-Lizenz (Microsoft Rocketbox)
 
 ```

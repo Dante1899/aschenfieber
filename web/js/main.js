@@ -36,11 +36,11 @@ const QUALITY = {
 // Abschließender Bildeffekt: Farbsäume, Tonemapping, Vignette, Filmkorn, Treffer- und Säureschleier
 const FinalShader = {
   uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uDamage: { value: 0 }, uLow: { value: 0 }, uAcid: { value: 0 }, uHeal: { value: 0 }, uFade: { value: 1 }, uExposure: { value: 1.25 }, uVig: { value: 1 }, uRes: { value: new THREE.Vector2(1, 1) }, uSrc: { value: new THREE.Vector2(1, 1) }, uUp: { value: 0 }, uSharp: { value: 0.55 },
-    uWave: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1.78 }, uBlast: { value: 0 }, uFlash: { value: 0 }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSunT: { value: 1 }, uFlare: { value: 0 }, uStreak: { value: 0 }, uThr: { value: 1.3 }, uMotion: { value: new THREE.Vector2(0, 0) }, uCine: { value: 1 } },
+    uWave: { value: new THREE.Vector4(0.5, 0.5, 0, 0) }, uAspect: { value: 1.78 }, uBlast: { value: 0 }, uFlash: { value: 0 }, uSun: { value: new THREE.Vector3(0.5, 0.5, 0) }, uSunCol: { value: new THREE.Color(1, 0.9, 0.7) }, uSunT: { value: 1 }, uFlare: { value: 0 }, uStreak: { value: 0 }, uThr: { value: 1.3 }, uMotion: { value: new THREE.Vector2(0, 0) }, uCine: { value: 1 }, uHeat: { value: [new THREE.Vector4(), new THREE.Vector4()] } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: `
     uniform sampler2D tDiffuse; uniform float uTime, uDamage, uLow, uAcid, uHeal, uFade, uExposure, uVig, uUp, uSharp; uniform vec2 uRes, uSrc; varying vec2 vUv;
-    uniform vec4 uWave; uniform float uAspect, uBlast, uFlash, uSunT, uFlare, uStreak, uThr, uCine; uniform vec3 uSun, uSunCol; uniform vec2 uMotion;
+    uniform vec4 uWave; uniform float uAspect, uBlast, uFlash, uSunT, uFlare, uStreak, uThr, uCine; uniform vec3 uSun, uSunCol; uniform vec2 uMotion; uniform vec4 uHeat[2];
     vec3 aces(vec3 x){ return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0); }
     // Hochrechnen auf die Auflösung des Bildschirms: bikubisch (Catmull-Rom) mit fünf Abfragen statt der weichen linearen Mischung
     vec3 cubic(vec2 uv){
@@ -54,6 +54,9 @@ const FinalShader = {
       vec2 uv = vUv, asp = vec2(uAspect, 1.0);
       // Druckwelle einer Explosion: ein Ring, der das Bild dahinter wie heiße Luft bricht
       if (uWave.w > 0.001) { vec2 d = (uv - uWave.xy) * asp; float l = length(d), e = (l - uWave.z) / (0.05 + uWave.z * 0.12); uv += d / max(l, 1e-4) / asp * uWave.w * exp(-e * e) * 0.05; }
+      // Hitzeflimmern: über einem Brand wabert das Bild in einer aufsteigenden Säule (xy Fußpunkt, z Größe des Brands im Bild, w Stärke)
+      for (int i = 0; i < 2; i++) { vec4 h = uHeat[i]; if (h.w > 0.001) { vec2 q = (uv - h.xy) * asp / h.z; float m = exp(-(q.x * q.x * 1.4 + (q.y - 1.2) * (q.y - 1.2) * 0.5)) * h.w, ph = uTime * 6.0; q *= 15.0;
+        uv += m * h.z * 0.013 * vec2(sin(q.y * 2.3 - ph * 1.4 + sin(q.x * 1.7 + ph * 0.6) * 1.8), 0.6 * cos(q.y * 1.9 - ph + cos(q.x * 2.1) * 1.5)) / asp; } }
       vec2 c = uv - 0.5; float r2 = dot(c,c);
       vec2 wob = uAcid * 0.006 * vec2(sin(vUv.y*30.0+uTime*6.0), cos(vUv.x*26.0+uTime*5.0)); uv += wob; wob = vec2(0.0);
       float ab = (0.006 + uDamage*0.03 + uAcid*0.02 + uBlast*0.045) * r2;
@@ -79,6 +82,8 @@ const FinalShader = {
         if (uFlare > 0.001) { vec2 g = 0.5 - uSun.xy; float f = 0.0, sv = smoothstep(uSunT * 1.6, uSunT * 3.2, dot(texture2D(tDiffuse, clamp(uSun.xy, 0.0, 1.0)).rgb, vec3(0.3, 0.59, 0.11))); f += smoothstep(0.09, 0.0, length((uv - (0.5 + g * 0.45)) * asp)) * 0.5; f += smoothstep(0.045, 0.0, length((uv - (0.5 + g * 0.8)) * asp)) * 0.8; f += smoothstep(0.16, 0.06, length((uv - (0.5 + g * 1.5)) * asp)) * 0.22; f += smoothstep(0.03, 0.0, length((uv - (0.5 - g * 0.35)) * asp)) * 0.7; col += uSunCol * f * uFlare * sv * 0.16; }
       }
       col += uFlash * vec3(1.6, 1.3, 0.9) * (1.1 - r2 * 1.6);
+      // Überlauf abfangen: ein Glanzpunkt direkt an einer Explosion kann den Wertebereich sprengen (unendlich oder ungültig) und würde sonst als Farbfehler erscheinen
+      col = vec3(col.r >= 0.0 ? min(col.r, 60.0) : (col.r < 0.0 ? 0.0 : 60.0), col.g >= 0.0 ? min(col.g, 60.0) : (col.g < 0.0 ? 0.0 : 60.0), col.b >= 0.0 ? min(col.b, 60.0) : (col.b < 0.0 ? 0.0 : 60.0)); // ungültige Werte gelten als sehr hell
       col = aces(col * uExposure);
       float l = dot(col, vec3(0.299,0.587,0.114));
       col = mix(col, vec3(l), 0.12 + uLow*0.55);
@@ -153,6 +158,8 @@ function boot() {
   composer = new EffectComposer(renderer, rt);
   worldPass = new RenderPass(scene, camera); weaponPass = new RenderPass(G.wScene, G.wCamera); weaponPass.clear = false; weaponPass.clearDepth = true;
   bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.55, 0.6, 0.92); bloom.enabled = G.q.bloom;
+  // Überstrahlen: Eingangswerte begrenzen. Ein einzelner übergelaufener Bildpunkt würde beim Weichzeichnen sonst einen ganzen Farbkanal im Bild auslöschen.
+  { const hp = bloom.materialHighPassFilter, a = 'vec4 texel = texture2D( tDiffuse, vUv );'; if (hp && hp.fragmentShader.includes(a)) { hp.fragmentShader = hp.fragmentShader.replace(a, a + ' texel.rgb = vec3(texel.r >= 0.0 ? min(texel.r, 40.0) : (texel.r < 0.0 ? 0.0 : 40.0), texel.g >= 0.0 ? min(texel.g, 40.0) : (texel.g < 0.0 ? 0.0 : 40.0), texel.b >= 0.0 ? min(texel.b, 40.0) : (texel.b < 0.0 ? 0.0 : 40.0));'); hp.needsUpdate = true; } }
   finalPass = G.final = new ShaderPass(FinalShader);
   // Umgebungsverschattung: dunkelt Ecken, Fugen und Kontaktstellen ab. Durchsichtiges (Lichtkegel, Blutflecken, Leuchtpunkte) zählt nicht mit.
   gtao = new GTAOPass(scene, camera, 4, 4, undefined, { radius: 0.5, distanceExponent: 1.2, thickness: 1, scale: 1.15, samples: 10 }); gtao.enabled = G.q.ao; gtao.blendIntensity = 0.9;
@@ -251,6 +258,11 @@ function cineFx(U, L, dt) {
   // Druckwelle: Mittelpunkt und Radius auf den Bildschirm umrechnen
   const w = G.wave, W = U.uWave.value; W.w = 0;
   if (w && play) { w.t += dt; const T = 0.75; if (w.t >= T) G.wave = null; else { CV.copy(w.p).project(camera); const dist = Math.max(1.5, camera.position.distanceTo(w.p)), behind = CV.z > 1; W.set(behind ? 0.5 : CV.x * 0.5 + 0.5, behind ? 0.5 : CV.y * 0.5 + 0.5, (24 * w.t) / dist / tanF * 0.5, (behind && dist > 9 ? 0 : w.k) * (1 - w.t / T)); } }
+  // Hitzeflimmern über den zwei nächsten sichtbaren Bränden
+  const H = U.uHeat.value; H[0].w = H[1].w = 0;
+  if (play && G.q.name !== 'low') { const hs = FX.heat().map(h => [Math.hypot(h[0] - camera.position.x, h[1] - camera.position.y, h[2] - camera.position.z), h]).filter(e => e[0] < 45).sort((a, b) => a[0] - b[0]); let n = 0;
+    for (const [dist, h] of hs) { if (n > 1) break; CV.set(h[0], h[1], h[2]).project(camera); if (CV.z > 1 || Math.abs(CV.x) > 1.4 || Math.abs(CV.y) > 1.6 || (L && !L.los(h[0], h[2], camera.position.x, camera.position.z))) continue;
+      H[n++].set(CV.x * 0.5 + 0.5, CV.y * 0.5 + 0.5, h[3] / Math.max(dist, 1.2) / tanF * 0.5, h[4] * clamp(1.4 - dist / 40, 0, 1)); } }
   G.flashFx = (G.flashFx || 0) * Math.exp(-dt * 9); G.blastFx = (G.blastFx || 0) * Math.exp(-dt * 3.2);
   U.uFlash.value = play ? G.flashFx * (on ? 1 : 0.3) : 0; U.uBlast.value = play ? G.blastFx : 0; // ohne Filmeffekte nur ein schwacher Blitz
   // Schwenkgeschwindigkeit der Kamera → Bewegungsunschärfe

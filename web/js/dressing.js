@@ -247,6 +247,7 @@ export function dress(L) {
   // und das färbte die ganze Fläche grellweiß. Dort ist sie deshalb ein dunkler, nasser Fleck; das Spiegelbild liefert der Boden.
   M.water.envMapIntensity = L.envTex ? 3 : 0.3; M.water.roughness = L.envTex ? 0.04 : 0.6; M.water.metalness = L.envTex ? 0.3 : 0;
   const rr = (a, b) => a + R() * (b - a), ri = (n) => Math.floor(R() * n), pk = (a) => a[ri(a.length)], chance = (p) => R() < p;
+  const wicks = []; let wickFl = null; // Kerzenflammen: Fußpunkte, daraus entsteht ein gemeinsames Flammengitter
   const root = new THREE.Group(), geos = [], chunks = new Map(), fliesAt = [], drips = [], vents = [], beams = [], sparkers = [], sway = [], floaters = [], puddles = [], candles = [], critters = [], fires = [];
   let BATCH = new Map(), SLOT = new THREE.Matrix4(), CH = '0', SHADE = 1;
   const O = new THREE.Object3D(), MX = new THREE.Matrix4(), N3 = new THREE.Matrix3(), C = new THREE.Color(), V = new THREE.Vector3(), V2 = new THREE.Vector3();
@@ -380,6 +381,8 @@ export function dress(L) {
 
   // zusätzliche Lichtquelle (Baustrahler, Brand): reiht sich in die Lampen des Kapitels ein
   const lampAt = (p, color, base, flicker) => L.lamps.push({ x: p.x, y: p.y, z: p.z, color, base, flicker, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rr(0, 10), dark: 0, cone: null, sk: 0 });
+  // Lichthof um einen Brand: ein weiches, schwaches Leuchten, das die Luft um die Flammen aufhellt
+  const fireGlow = (sps, o, w, h, op) => { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false })); sp.material.color.setRGB(2.4, 0.9, 0.2); sp.position.copy(o); root.add(sp); sps.push({ sp, w, h, op, ph: rand(0, 6) }); };
   const halo = (key, x, y, z, col, sz = 0.9) => { for (let i = 0; i < 2; i++) put(key, TPL.quad, sz, sz, 1, x, y, z, col, 0, i * 1.5708, 0, UV.halo); };
   const DAY = !!T.day, DUSK = !!T.dusk, LITP = DAY ? 0 : DUSK ? 0.3 : 0.14, C2 = new THREE.Color(), lin = (r, g, bb) => C2.setRGB(r, g, bb).getHex(), dim = (hex) => (DAY ? C2.setHex(hex).multiplyScalar(0.35).getHex() : hex);
   // Rad: Reifen mit runder Schulter, Felge mit sechs Speichen, Bremsscheibe und Nabe
@@ -581,7 +584,8 @@ export function dress(L) {
       b('steel', 0.6, 0.04, 1.9, 0.2, 0.55, -4.5, 0xa8aeb2, 0.2); s('matte', 0.26, 0.14, 0.85, 0.2, 0.7, -4.5, 0x121416, 0.2); for (const pz of [-3.7, -5.3]) c('steel', 0.015, 0.55, 0.2, 0.28, pz, 0x8a9096, 'y', 6); f('trail', 2.4, 0.9, 0.3, -5.5, 0xffffff, 1.57);
       for (const pz of [-1.9, -0.6, 0.7, 1.9]) solid(0, pz, 1.1, 2.4); solid(0.2, -4.5, 0.5, 0.8); fliesAt.push(world(0.2, 1.1, -4.5)); }); },
     W() { sub(0, 0, rr(0, 6.28), () => { vehicle(TPL.sedan, 0x14100e, { burnt: true }); b('rust', 1.5, 0.02, 1.2, 0, 0.9, 1.5, 0x6a5a50, 0, 0.14); f('stain', 6, 6, 0, 0, 0x101010); f('stain', 4, 4, 0.5, 0.3, 0x000000); f('glassf', 2.6, 2.6, 0, 1.4, 0xffffff);
-      for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.3); const p = world(0, 1.0, 0.6); lampAt(new THREE.Vector3(p.x, 1.6, p.z), 0xff7a2a, 55, true); const sps = []; for (let i = 0; i < 5; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), color: i < 2 ? 0xffd070 : 0xff5a10, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); const o = world(rr(-0.5, 0.5), rr(0.7, 1.2), rr(-0.3, 1.5)); sp.position.copy(o); root.add(sp); sps.push({ sp, y: o.y, ph: rr(0, 6), k: rr(0.7, 1.3) }); } fires.push({ p, sps, t: 0, s: 0 }); }); },
+      for (const pz of [-1.35, 0, 1.35]) solid(0, pz, 0.95, 1.3); const p = world(0, 1.0, 0.6); lampAt(new THREE.Vector3(p.x, 1.6, p.z), 0xff7a2a, 55, true); const sps = [], it = []; for (let i = 0; i < 10; i++) { const big = i < 4, o = world(rr(-0.5, 0.5), big ? rr(0.45, 0.8) : rr(0.5, 1.0), rr(-0.7, 1.7)), hh = big ? rr(1.7, 2.5) : rr(0.8, 1.3); it.push([o.x, o.y, o.z, hh * (big ? 0.625 : 0.5), hh, big ? 1 : 0]); } // vier große Flammen, sechs kleine am Rand
+      fireGlow(sps, world(0, 1.0, 0.6), 3.2, 2.4, DAY ? 0.08 : 0.2); fires.push({ p, sps, t: 0, s: 0, fl: FX.fire(root, it, { heat: 1.0, p }), age: 9 }); }); },
     K() { sub(0, 0, rr(-0.35, 0.35) + (chance(0.25) ? 1.5708 : 0), () => { b('concrete', 2.7, 0.42, 0.62, 0, 0.21, 0, 0xb4b2a8); b('concrete', 2.7, 0.5, 0.26, 0, 0.66, 0, 0xb4b2a8); for (const sz of [-1, 1]) put('cut', TPL.quad, 2.7, 0.22, 1, 0, 0.72, sz * 0.136, 0xffffff, 0, sz > 0 ? 0 : Math.PI, 0, UV.tape); c('paint', 0.07, 0.16, 1.0, 0.99, 0, 0xb8960f, 'y', 6); halo('addA', 1.0, 1.02, 0, 0xff9a10, 0.7); for (const px of [-0.9, 0, 0.9]) solid(px, 0, 0.45, 0.95); }); },
     // ----- Werksgelände (Kapitel 6) -----
     i() { sub(rr(-0.15, 0.15), rr(-0.15, 0.15), pk([0, 1.5708]) + rr(-0.05, 0.05), () => { // Rohrstapel: Gussrohre auf Kanthölzern
@@ -735,7 +739,7 @@ export function dress(L) {
   // Gräber: Kerzen, Schaufel, Erdhügel; Krähen sitzen auf den Steinen
   if (th === 'forest') for (const p of L.props.slice()) {
     if (p.kind !== 'grave') continue; slot(p.x, p.z, rr(0, 6));
-    if (chance(0.55)) for (let i = 0; i < 3; i++) { const cx = rr(-0.3, 0.3), cz = 0.5 + rr(-0.15, 0.15), hh = rr(0.06, 0.16); c('paint', 0.022, hh, cx, hh / 2, cz, 0xc8c2a8, 'y', 6); const fl = world(cx, hh + 0.05, cz), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), color: 0xffa040, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false })); sp.position.copy(fl); sp.scale.set(0.16, 0.22, 1); root.add(sp); candles.push({ sp, ph: rr(0, 6) }); }
+    if (chance(0.55)) for (let i = 0; i < 3; i++) { const cx = rr(-0.3, 0.3), cz = 0.5 + rr(-0.15, 0.15), hh = rr(0.06, 0.16); c('paint', 0.022, hh, cx, hh / 2, cz, 0xc8c2a8, 'y', 6); const fl = world(cx, hh + 0.05, cz), sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), color: 0xffa040, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false })); sp.position.copy(fl); sp.scale.set(0.2, 0.24, 1); root.add(sp); candles.push({ sp, ph: rr(0, 6) }); const wk = world(cx, hh + 0.004, cz); wicks.push([wk.x, wk.y, wk.z, 0.03, 0.06]); }
     if (chance(0.35)) { c('wood', 0.018, 1.1, 0.6, 0.6, 0.3, 0x7a6448, 'y', 6); b('steel', 0.2, 0.26, 0.015, 0.6, 0.1, 0.3, 0x4a4e52); s('ground', 0.6, 0.22, 0.45, 0.2, 0.02, 1.4, 0x8a8070); }
     if (chance(0.6)) critters.push({ perch: new THREE.Vector3(p.x, p.h + 0.02, p.z) });
   }
@@ -1022,9 +1026,9 @@ export function dress(L) {
     hitCar(car, dmg, raw) { // raw: Explosionsschaden, ohne die Deckelung für einzelne Geschosse
       if (car.burn) { if (raw && dmg > 150 && !car.blown && car.fuel > 0.7) car.fuel = rand(0.25, 0.7); return; } car.hp -= raw ? dmg : Math.min(dmg, 70); if (car.hp > 0) return; car.burn = true; car.fuel = raw ? rand(1.2, 2.6) : rand(7, 11); // Zeit, bis der Tank hochgeht // ein einzelner Treffer zählt höchstens 70: auch der Revolver braucht eine Trommel
       const p = new THREE.Vector3(0, 1.0, 0.9).applyMatrix4(car.M), sps = [];
-      for (let i = 0; i < 10; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: sprite('glow'), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); if (i < 4) sp.material.color.setRGB(3.6, 2.0, 0.6); else sp.material.color.setRGB(2.8, 0.8, 0.16); // heller als Weiß: die Flammen überstrahlen auch bei Tag
-        const q = new THREE.Vector3(rand(-0.6, 0.6), rand(0.75, 1.3), rand(-0.9, 1.9)).applyMatrix4(car.M); sp.position.copy(q); root.add(sp); sps.push({ sp, y: q.y, ph: rand(0, 6), k: rand(1.1, 1.9) }); }
-      fires.push({ p, sps, t: 0, s: 0, big: true }); L.lamps.push({ x: p.x, y: 1.7, z: p.z, color: 0xff7a2a, base: 55, flicker: true, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rand(0, 10), dark: 0, cone: null, sk: 0 });
+      const it = []; for (let i = 0; i < 15; i++) { const big = i < 8, q = new THREE.Vector3(rand(-0.6, 0.6), big ? rand(0.4, 0.95) : rand(0.5, 1.25), big ? -1.5 + i * 0.47 + rand(-0.2, 0.2) : rand(-1.9, 2.2)).applyMatrix4(car.M), hh = big ? rand(2.5, 3.7) : rand(0.9, 1.6); it.push([q.x, q.y, q.z, hh * (big ? 0.625 : 0.5), hh, big ? 1 : 0]); } // acht große Flammen über die Länge des Wagens, kleine an den Rändern
+      fireGlow(sps, new THREE.Vector3(0, 1.2, 0.3).applyMatrix4(car.M), 5.5, 3.6, DAY ? 0.09 : 0.22);
+      fires.push({ p, sps, t: 0, s: 0, big: true, fl: FX.fire(root, it, { heat: 1.4, p }), age: 0 }); L.lamps.push({ x: p.x, y: 1.7, z: p.z, color: 0xff7a2a, base: 55, flicker: true, red: false, em: new THREE.MeshStandardMaterial(), v: 1, ph: rand(0, 10), dark: 0, cone: null, sk: 0 });
       FX.decal('scorch', car.x, 0.012, car.z, 0, 1, 0, 5); Audio.ignite(p); for (let i = 0; i < 16; i++) FX.ember(V.set(p.x + rand(-0.9, 0.9), p.y + rand(0, 0.7), p.z + rand(-0.9, 0.9))); G.en.noise(car.x, car.z, 10);
     },
     shoot(o, dir, maxT) {
@@ -1044,7 +1048,8 @@ export function dress(L) {
       for (const o of sway) { o.g.rotation.x = Math.sin(t * o.w + o.ph) * o.a; o.g.rotation.z = Math.cos(t * o.w * 0.83 + o.ph) * o.a * 0.7; }
       for (const o of floaters) { o.g.position.y = 0.075 + Math.sin(t * 1.3 + o.ph) * 0.018; o.g.rotation.z = Math.sin(t * 0.9 + o.ph) * 0.07; }
       for (const o of wisps) { o.sp.position.x = o.x + Math.sin(t * 0.11 + o.ph) * 2.2; o.sp.position.z = o.z + Math.cos(t * 0.09 + o.ph) * 2.2; o.sp.material.opacity = 0.035 + 0.02 * Math.sin(t * 0.3 + o.ph); }
-      for (const o of candles) { const k = 0.8 + 0.2 * Math.sin(t * 11 + o.ph) * Math.sin(t * 6.3 + o.ph * 2); o.sp.material.opacity = 0.75 * k; o.sp.scale.set(0.16 * k, 0.24 * k, 1); }
+      if (wicks.length && !wickFl) wickFl = FX.fire(root, wicks, { calm: 0.82 });
+      for (const o of candles) { const k = 0.85 + 0.15 * Math.sin(t * 11 + o.ph) * Math.sin(t * 6.3 + o.ph * 2); o.sp.material.opacity = 0.3 * k; o.sp.scale.set(0.2 * k, 0.26 * k, 1); }
       // Tropfwasser
       for (const dp of drips) { dp.t -= dt; if (dp.t > 0) continue; dp.t = dp.T * rand(0.7, 1.4); if (Math.hypot(dp.p.x - pl.x, dp.p.z - pl.z) > 16) continue; const o = drops.find(o => !o.on); if (!o) continue; o.on = true; o.v = 0; o.fy = dp.fy; o.m.position.copy(dp.p); o.m.visible = true; }
       for (const o of drops) { if (!o.on) continue; o.v += 9.8 * dt; o.m.position.y -= o.v * dt; if (o.m.position.y <= o.fy) { o.on = false; o.m.visible = false; const p = o.m.position; p.y = o.fy; ring(p.x, o.fy + 0.012, p.z, rand(0.14, 0.26)); FX.splash(p); if (Math.hypot(p.x - pl.x, p.z - pl.z) < 9) Audio.drip(p); } }
@@ -1055,8 +1060,9 @@ export function dress(L) {
       for (const bm of beams) { bm.t -= dt; if (bm.t > 0) continue; bm.t = 0.14; if (Math.hypot(bm.a.x - pl.x, bm.a.z - pl.z) < 10) FX.mote(bm.a, bm.b, bm.s); }
       for (const v of vents) { v.t -= dt; if (v.on > 0) { v.on -= dt; if (v.near) FX.steam(v.p, v.d); if (v.on <= 0) v.t = rand(5, 14); } else if (v.t <= 0) { v.on = rand(0.9, 1.8); v.near = Math.hypot(v.p.x - pl.x, v.p.z - pl.z) < 15; if (v.near && Math.hypot(v.p.x - pl.x, v.p.z - pl.z) < 11) Audio.steam(v.p, v.on); } }
       // Brände: Flammen züngeln, Funken und Rauch steigen auf
-      for (const fi of fires) { for (const o of fi.sps) { const k = o.k * (0.75 + 0.35 * Math.sin(t * 13 + o.ph) * Math.sin(t * 7.1 + o.ph * 2)); o.sp.scale.set(0.9 * k, 1.5 * k, 1); o.sp.position.y = o.y + 0.25 * k; o.sp.material.opacity = 0.5 + 0.3 * Math.sin(t * 17 + o.ph); }
-        const dd = Math.hypot(fi.p.x - pl.x, fi.p.z - pl.z); if (dd > 110) continue; fi.t -= dt; if (fi.t <= 0) { fi.t = 0.09; V.set(fi.p.x + rand(-0.6, 0.6), fi.p.y + rand(0, 0.5), fi.p.z + rand(-0.9, 0.9)); if (dd < 45) { FX.ember(V); FX.flame(V.set(fi.p.x, fi.p.y + 0.15, fi.p.z), fi.big ? 1 : 0.6); } if (fi.big) { if (dd < 45 || Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 0.9, fi.p.z), 1.2); } else if (dd < 30 && Math.random() < 0.5) FX.steam(V.set(fi.p.x, fi.p.y + 0.9, fi.p.z), UPV, 2.2); } fi.s -= dt; if (fi.s <= 0 && dd < 16) { fi.s = rand(0.15, 0.6); Audio.crackle(fi.p); } }
+      for (const fi of fires) { fi.age += dt; const up = Math.min(1, 0.12 + fi.age / 1.6); if (fi.fl && fi.fl.k !== up) fi.fl.k = up; // ein frischer Brand schlägt in anderthalb Sekunden hoch
+        for (const o of fi.sps) { const k = 0.85 + 0.15 * Math.sin(t * 9 + o.ph) * Math.sin(t * 5.3 + o.ph * 2); o.sp.scale.set(o.w * k * up, o.h * k * up, 1); o.sp.material.opacity = o.op * (0.8 + 0.2 * Math.sin(t * 13 + o.ph)); }
+        const dd = Math.hypot(fi.p.x - pl.x, fi.p.z - pl.z); if (dd > 110) continue; fi.t -= dt; if (fi.t <= 0) { fi.t = 0.09; V.set(fi.p.x + rand(-0.6, 0.6), fi.p.y + rand(0, 0.5), fi.p.z + rand(-0.9, 0.9)); if (dd < 45) { FX.ember(V); if (Math.random() < 0.35) FX.flame(V.set(fi.p.x, fi.p.y + 0.5, fi.p.z), fi.big ? 0.8 : 0.5); } if (fi.big) { if (dd < 45 || Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 0.9, fi.p.z), 1.2); } else if (dd < 40 && Math.random() < 0.6) FX.smoke(V.set(fi.p.x, fi.p.y + 1.3, fi.p.z), 0.7); } fi.s -= dt; if (fi.s <= 0 && dd < 16) { fi.s = rand(0.15, 0.6); Audio.crackle(fi.p); } }
       // Brennende Wagen: nach einigen Sekunden geht der Tank hoch
       for (const car of L.cars) if (car.burn && !car.blown && car.fuel !== undefined) { car.fuel -= dt; if (car.fuel <= 0) { car.blown = true; L.blast(new THREE.Vector3(car.x, 0.8, car.z), { r: 8, dmg: 380, self: 85, k: 1.5, src: 'car', car }); G.stats.carBlasts = (G.stats.carBlasts || 0) + 1; } }
       for (const car of L.cars) { if (car.burn || car.hp > car.hp0 * 0.55) continue; car.st -= dt; if (car.st <= 0) { car.st = 0.13; V.set(rand(-0.35, 0.35), 0.95, 1.4).applyMatrix4(car.M); if (Math.hypot(V.x - pl.x, V.z - pl.z) < 40) FX.steam(V, UPV, 1.5 + 1.5 * (1 - car.hp / car.hp0)); } } // angeschossene Wagen qualmen aus der Haube
@@ -1115,6 +1121,6 @@ export function dress(L) {
         else if (th === 'forest' && Math.random() < 0.3) { const a = rand(6.28); Audio.owl({ x: pl.x + Math.sin(a) * 18, y: 5, z: pl.z + Math.cos(a) * 18 }); }
         if (bats.length && Math.random() < 0.6) { const o = bats.find(o => o.g.visible && Math.hypot(o.x - pl.x, o.z - pl.z) < 12); if (o) Audio.batsq(o); } }
     },
-    dispose() { skyM.dispose(); batM.dispose(); for (const m of sitMats) m.dispose(); if (furSit) furSit.dispose(); for (const g of geos) g.dispose(); for (const o of rings) o.m.material.dispose(); for (const o of [...candles, ...wisps, ...fires.flatMap(fi => fi.sps)]) o.sp.material.dispose(); if (flies) flies.material.dispose(); },
+    dispose() { skyM.dispose(); batM.dispose(); for (const fi of fires) if (fi.fl) fi.fl.dispose(); if (wickFl) wickFl.dispose(); for (const m of sitMats) m.dispose(); if (furSit) furSit.dispose(); for (const g of geos) g.dispose(); for (const o of rings) o.m.material.dispose(); for (const o of [...candles, ...wisps, ...fires.flatMap(fi => fi.sps)]) o.sp.material.dispose(); if (flies) flies.material.dispose(); },
   };
 }

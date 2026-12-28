@@ -256,7 +256,7 @@ function refreshPhotos() {
 }
 let hiP = null;
 export function loadPhotos() {
-  if (!photoP) photoP = fetchAll([...new Set(Object.values(PHOTO))].flatMap(n => [n + '_d', n + '_n', n + '_r']).concat(['sky_day', 'sky_dusk'], Object.keys(HEIGHT).map(n => n + '_h'))).then(refreshPhotos);
+  if (!photoP) photoP = fetchAll([...new Set(Object.values(PHOTO))].flatMap(n => [n + '_d', n + '_n', n + '_r']).concat(['sky_day', 'sky_dusk', 'fx_flame', 'fx_flame2', 'fx_boom'], Object.keys(HEIGHT).map(n => n + '_h'))).then(refreshPhotos);
   if (wantHi() && !hiP) hiP = photoP.then(() => fetchAll(HIRES.flatMap(n => [n + '_d2', n + '_n2']))).then(refreshPhotos);
   return wantHi() ? hiP : photoP;
 }
@@ -302,6 +302,8 @@ function setPar(m, name) {
   if (h) { m.userData.par.uHeight.value = h; if (m.defines.USE_PAR === undefined) { m.defines.USE_PAR = ''; m.needsUpdate = true; } } else if (m.defines.USE_PAR !== undefined) { delete m.defines.USE_PAR; m.needsUpdate = true; }
 }
 // Himmelsaufnahme (Rundumbild, oberer Teil) für die Kuppel der Außenkapitel
+// Bildfolgen für Flammen und Explosionen (Raster aus Einzelbildern): ohne Verkleinerungsstufen, damit Nachbarbilder nicht ineinanderlaufen
+export function fxTex(name) { const im = photos.get(name); if (!im) return null; const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 export function skyTex(name) { const im = photos.get(name); if (!im) return null; const t = new THREE.Texture(im); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; }
 
 const cache = new Map();

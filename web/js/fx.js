@@ -1,7 +1,7 @@
 // Effekte: Partikel (Blut, Funken, Rauch, Staub), Decals, Hülsen, Fleischbrocken, Leuchtspuren, Blitzlichter, Regen.
 import * as THREE from 'three';
 import { G, rand, clamp, pick } from './state.js';
-import { sprite, mat } from './textures.js';
+import { sprite, mat, fxTex } from './textures.js';
 import { lib, sever } from './anatomy.js';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -90,12 +90,94 @@ let lit, add, dust, drops, decals = [], decalCur = 0, decalMats = {}, pools = []
 // Untergrund: Staubmenge und Farbe
 const DUST = { tiles: [0.5, 0.6, 0.57, 0.5], concrete: [0.25, 0.42, 0.42, 0.39], labfloor: [0.1, 0.6, 0.6, 0.6], ground: [1.25, 0.5, 0.4, 0.27], cobble: [0.8, 0.66, 0.61, 0.52] }; // heller als der Boden: aufgewirbelter Staub fängt das Licht
 
+
+// Flammen: Flächen, die sich um die Hochachse zur Kamera drehen. Sie zeigen eine Bildfolge aus einer Feuersimulation (80 bzw. 64 Einzelbilder,
+// CC0, siehe LIZENZEN.md); jede Fläche läuft mit eigenem Versatz und eigenem Tempo, zwischen zwei Bildern wird überblendet.
+// Fehlt die Bildfolge und für ruhige Flammen (Kerzen) entsteht die Form aus aufsteigendem Rauschen.
+const FLV = `
+attribute vec3 aC; attribute vec2 aS; uniform float uT, uK, uFogD; varying vec2 vUv; varying float vPh, vFog;
+void main(){
+  vec4 w = modelMatrix * vec4(position, 1.0); vec3 toC = cameraPosition - w.xyz; vec3 r = normalize(vec3(toC.z, 0.0, -toC.x) + vec3(1e-5, 0.0, 0.0));
+  float lean = sin(uT * 1.3 + aC.z * 40.0) * 0.07 * aC.y;
+  w.xyz += r * (aC.x + lean) * aS.x * uK + vec3(0.0, aC.y * aS.y * uK, 0.0);
+  vUv = vec2(aC.x + 0.5, aC.y); vPh = aC.z; vec4 mv = viewMatrix * w; vFog = exp(-uFogD * uFogD * mv.z * mv.z); gl_Position = projectionMatrix * mv;
+}`;
+const FLF = `
+uniform float uT, uCalm, uSoft, uNear, uFar, uHas; uniform sampler2D uDepth, uFlip; uniform vec2 uRes2; uniform vec3 uGrid; varying vec2 vUv; varying float vPh, vFog;
+vec3 cell(float i, vec2 uv){ float c = mod(i, uGrid.x), r = floor(i / uGrid.x + 0.001); return texture2D(uFlip, vec2((c + uv.x) / uGrid.x, 1.0 - (r + 1.0 - uv.y) / uGrid.y)).rgb; }
+float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y); }
+float fbm(vec2 p){ float a = 0.5, s = 0.0; for (int i = 0; i < OCT; i++) { s += a * vn(p); p = p * 2.03 + vec2(17.1, 9.2); a *= 0.5; } return s; }
+float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
+void main(){
+  float soft = uSoft > 0.5 ? clamp((lin(texture2D(uDepth, gl_FragCoord.xy / uRes2).x) - lin(gl_FragCoord.z)) / 0.3, 0.0, 1.0) : 1.0;
+  if (uHas > 0.5) { // Bildfolge
+    vec2 uv = clamp(vec2(fract(vPh * 13.0) > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y), 0.012, 0.988);
+    float fi = mod(uT * (22.0 + 9.0 * fract(vPh * 7.3)) + vPh * uGrid.z, uGrid.z), i0 = floor(fi), i1 = mod(i0 + 1.0, uGrid.z);
+    vec3 c = mix(cell(i0, uv), cell(i1, uv), fi - i0); float l = max(c.r, max(c.g, c.b));
+    float e = smoothstep(0.0, 0.06, vUv.y) * smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x) * smoothstep(1.0, 0.94, vUv.y) * vFog * soft;
+    if (l * e < 0.004) discard;
+    gl_FragColor = vec4(c * vec3(1.2, 0.95, 0.72) * (1.3 + 2.2 * l * l) * e, min(1.0, l * 1.9) * 0.74 * e); return; // helle Stellen überstrahlen, dunkle Ränder bleiben durchscheinend
+  }
+  float x = (vUv.x - 0.5) * 2.0, y = vUv.y, wild = 1.0 - uCalm, t = uT * (0.85 + 0.4 * fract(vPh * 7.3)) + vPh * 31.0;
+  // seitliches Züngeln, nach oben stärker
+  x += (fbm(vec2(x * 1.3 + vPh * 9.0, y * 1.7 - t * 1.5)) - 0.47) * (0.12 + 0.95 * y) * mix(0.35, 1.15, wild);
+  // Grundform: am Fuß bauchig, nach oben spitz
+  float wid = mix(0.6 * pow(1.0 - y, 0.7) * smoothstep(-0.02, 0.16, y), 1.45 * pow(y, 0.4) * pow(1.0 - y, 0.8), uCalm) + 0.02, core = 1.0 - abs(x) / wid; // ruhige Flamme: Tropfenform
+  // aufsteigendes Rauschen frisst Löcher hinein und reißt oben Zungen ab
+  float n = fbm(vec2(x * 2.7 + vPh * 3.0, y * 3.3 - t * 3.0)), n2 = fbm(vec2(x * 6.5 - vPh, y * 7.5 - t * 5.0));
+  float f = core * 1.25 - ((0.55 - n) * (0.35 + 1.7 * y) + (0.5 - n2) * 0.3) * wild - y * y * 0.3;
+  if (OCT > 3) f -= (0.5 - fbm(vec2(x * 13.0 + vPh * 5.0, y * 12.0 - t * 7.5))) * 0.22 * wild; // feine Fransen am Rand
+  float a = smoothstep(0.0, 0.14 + 0.3 * y, f); if (a < 0.004) discard; // zur Spitze hin durchscheinender
+  // Hitze: im Inneren und am Fuß am größten, nach oben und zum Rand hin kühler; das feine Rauschen zeichnet dunklere Schlieren hinein
+  float h = clamp(f * (1.0 - 0.62 * y * wild) - (0.54 - n2) * 0.95 * wild + 0.06 * sin(t * 9.0), 0.0, 1.3);
+  vec3 col = mix(vec3(0.75, 0.07, 0.005), vec3(1.55, 0.36, 0.02), smoothstep(0.02, 0.3, h));
+  col = mix(col, vec3(2.1, 0.95, 0.1), smoothstep(0.3, 0.7, h)); col = mix(col, vec3(2.5, 1.75, 0.6), smoothstep(0.75, 1.15, h));
+  col = mix(col, vec3(0.25, 0.4, 1.3), uCalm * smoothstep(0.16, 0.0, y) * 0.55); // ruhige Flamme (Kerze): bläulicher Fuß am Docht
+  a *= vFog * soft;
+  gl_FragColor = vec4(col * a, a * 0.55); // überwiegend leuchtend, deckt den Hintergrund aber leicht ab: so bleibt die Flamme auch vor hellem Tageshimmel sichtbar
+}`;
+const FT = { value: 0 }, flameSet = new Set(); let burnFl = [];
+// Bildfolgen: große Flammen (16 × 5 Bilder), kleine Flammen (16 × 4); die Texturen kommen, sobald die Bilder geladen sind
+const FLIP = { big: { name: 'fx_flame', tex: { value: null }, has: { value: 0 }, grid: new THREE.Vector3(16, 5, 80), asp: 0.625 }, small: { name: 'fx_flame2', tex: { value: null }, has: { value: 0 }, grid: new THREE.Vector3(16, 4, 64), asp: 0.5 }, none: { tex: { value: null }, has: { value: 0 }, grid: new THREE.Vector3(1, 1, 1) } };
+function flameMesh(items, calm = 0, kind = 'small') { const F = calm > 0 ? FLIP.none : FLIP[kind];
+  const n = items.length, P = new Float32Array(n * 12), C = new Float32Array(n * 12), S = new Float32Array(n * 8), I = []; let cx = 0, cy = 0, cz = 0, R = 0;
+  items.forEach(([x, y, z, w, h], i) => { const ph = Math.random(); cx += x / n; cy += y / n; cz += z / n;
+    for (let k = 0; k < 4; k++) { const o = i * 4 + k; P.set([x, y, z], o * 3); C.set([k & 1 ? 0.5 : -0.5, k & 2 ? 1 : 0, ph], o * 3); S.set([w, h], o * 2); } I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 2, i * 4 + 1, i * 4 + 3); });
+  for (const [x, y, z, w, h] of items) R = Math.max(R, Math.hypot(x - cx, y - cy, z - cz) + Math.hypot(w, h));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aC', new THREE.BufferAttribute(C, 3)); g.setAttribute('aS', new THREE.BufferAttribute(S, 2)); g.setIndex(I); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), R);
+  const u = add.uniforms, U = { uT: FT, uK: { value: 1 }, uCalm: { value: calm }, uFlip: F.tex, uHas: F.has, uGrid: { value: F.grid }, uFogD: u.uFogD, uDepth: u.uDepth, uRes2: u.uRes2, uNear: u.uNear, uFar: u.uFar, uSoft: { value: 0 } };
+  const m = new THREE.ShaderMaterial({ vertexShader: FLV, fragmentShader: FLF, uniforms: U, defines: { OCT: G.q.name === 'low' ? 3 : 4 }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 2;
+  mesh.onBeforeRender = (r, sc, cam) => { const v = add.soft && cam === G.camera ? 1 : 0; if (U.uSoft.value !== v) { U.uSoft.value = v; m.uniformsNeedUpdate = true; } };
+  return mesh;
+}
+// Explosion als Bildfolge (25 Bilder: Feuerball, der aufquillt, zerreißt und zu dunklem Rauch wird). Links im Bild die Farbe, rechts die Deckkraft.
+const BOV = `uniform float uS; varying vec2 vUv; varying float vFog; uniform float uFogD;
+void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); mv.xy += position.xy * uS; vFog = exp(-uFogD * uFogD * mv.z * mv.z); gl_Position = projectionMatrix * mv; }`;
+const BOF = `uniform sampler2D uFlip, uDepth; uniform float uF, uA, uSoft, uNear, uFar, uMir; uniform vec2 uRes2; varying vec2 vUv; varying float vFog;
+float lin(float z){ return uNear * uFar / (uFar - z * (uFar - uNear)); }
+vec4 cell(float i, vec2 uv){ float c = mod(i, 5.0), r = floor(i / 5.0 + 0.001); vec2 p = vec2((c + uv.x) / 5.0, 1.0 - (r + 1.0 - uv.y) / 5.0); return vec4(texture2D(uFlip, vec2(p.x * 0.5, p.y)).rgb, texture2D(uFlip, vec2(p.x * 0.5 + 0.5, p.y)).r); }
+void main(){
+  vec2 uv = clamp(vec2(uMir > 0.5 ? 1.0 - vUv.x : vUv.x, vUv.y), 0.01, 0.99); float i0 = min(floor(uF), 24.0), i1 = min(i0 + 1.0, 24.0);
+  vec4 c = mix(cell(i0, uv), cell(i1, uv), clamp(uF - i0, 0.0, 1.0)); float l = max(c.r, max(c.g, c.b)), k = uA * vFog;
+  if (uSoft > 0.5) k *= clamp((lin(texture2D(uDepth, gl_FragCoord.xy / uRes2).x) - lin(gl_FragCoord.z)) / 0.6, 0.0, 1.0);
+  if (c.a * k < 0.004) discard;
+  gl_FragColor = vec4(c.rgb * (0.9 + 3.2 * l * l * l) * k, c.a * k); // Glut weit heller als Weiß, Rauch bleibt dunkel
+}`;
+let booms = []; const BOOM = { tex: { value: null } };
+
 export const FX = {
   init(scene) {
     group = new THREE.Group(); scene.add(group);
     const pm = G.q.particles;
     lit = new PSys(Math.floor(1400 * pm), 0); add = new PSys(Math.floor(700 * pm), 1); dust = new PSys(160, 2); drops = new PSys(Math.floor(1100 * pm), 3);
     group.add(lit.points, add.points, dust.points, drops.points);
+    // Vorrat an Flammen für den Nachbrand von Explosionen
+    burnFl = []; for (let i = 0; i < 5; i++) { const it = []; for (let j = 0; j < 8; j++) { const a = rand(6.283), r = rand(0, 1.0), hh = rand(0.9, 1.9) * (1.15 - r * 0.5); it.push([Math.cos(a) * r, rand(-0.08, 0.05), Math.sin(a) * r, hh * 0.5, hh]); } const m = flameMesh(it); m.visible = false; group.add(m); burnFl.push(m); }
+    booms = []; { const u = add.uniforms, pg2 = new THREE.PlaneGeometry(1, 1); for (let i = 0; i < 4; i++) { const U = { uFlip: BOOM.tex, uS: { value: 1 }, uF: { value: 0 }, uA: { value: 1 }, uMir: { value: 0 }, uFogD: u.uFogD, uDepth: u.uDepth, uRes2: u.uRes2, uNear: u.uNear, uFar: u.uFar, uSoft: { value: 0 } };
+      const mt = new THREE.ShaderMaterial({ vertexShader: BOV, fragmentShader: BOF, uniforms: U, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }), m = new THREE.Mesh(pg2, mt); m.frustumCulled = false; m.visible = false; m.renderOrder = 3;
+      m.onBeforeRender = (r, sc, cam) => { const v = add.soft && cam === G.camera ? 1 : 0; if (U.uSoft.value !== v) { U.uSoft.value = v; mt.uniformsNeedUpdate = true; } }; group.add(m); booms.push({ m, U, life: 0, max: 1, vy: 0 }); } }
     const pg = new THREE.PlaneGeometry(1, 1);
     const dm = (name, o) => (decalMats[name] = new THREE.MeshStandardMaterial({ map: sprite(name), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, ...o }));
     dm('hole', { roughness: 0.9 }); dm('holem', { roughness: 0.45, metalness: 0.5 }); dm('crack', { roughness: 0.35, color: 0x9aa4ad, opacity: 0.9 }); dm('scorch', { roughness: 1 }); dm('acid', { roughness: 0.2, emissive: 0x335500, emissiveIntensity: 0.5 });
@@ -149,7 +231,7 @@ export const FX = {
     lit.clear(); add.clear(); dust.clear(); drops.clear(); pools = [];
     for (const d of decals) d.visible = false; for (const s of shells) { s.m.visible = false; s.life = 0; } for (const g of gibs) { g.m.visible = false; g.life = 0; } for (const l of limbs) { l.g.visible = false; l.life = 0; } for (const t of tracers) { t.m.visible = false; t.life = 0; }
     muzzleL.intensity = 0; boomL.intensity = 0; this.setRain(false);
-    for (const b of balls) { b.life = 0; b.sp.visible = false; } for (const r of rings) { r.life = 0; r.m.visible = false; } for (const d of debris) { d.life = 0; d.m.visible = false; } burns.length = 0; if (lensEl) { lensEl.textContent = ''; lensN = 0; } G.wave = null; G.flashFx = G.blastFx = 0;
+    for (const b of balls) { b.life = 0; b.sp.visible = false; } for (const r of rings) { r.life = 0; r.m.visible = false; } for (const d of debris) { d.life = 0; d.m.visible = false; } burns.length = 0; for (const m of burnFl) m.visible = false; for (const b of booms) { b.life = 0; b.m.visible = false; } if (lensEl) { lensEl.textContent = ''; lensN = 0; } G.wave = null; G.flashFx = G.blastFx = 0;
   },
   setRain(on) {
     if (rain) { group.remove(rain); rain.geometry.dispose(); rain = null; }
@@ -232,8 +314,10 @@ export const FX = {
     // Feuerball: heller Kern, der aufquillt und nach oben steigt, dann dunkle Glut
     const ball = (dx, dy, dz, s0, s1, life, hot, vy) => { const b = balls.find(b => b.life <= 0) || balls[0]; b.life = b.max = life; b.s0 = s0; b.s1 = s1; b.hot = hot; b.v.set(rand(-0.5, 0.5), vy, rand(-0.5, 0.5)); b.sp.position.set(pos.x + dx, pos.y + dy, pos.z + dz); b.sp.material.rotation = rand(6.28); b.sp.visible = true; };
     ball(0, 0.5, 0, 0.6 * k, 4.6 * k, 0.5, 2.2, 1.2);
-    for (let i = 0; i < Math.round(7 * k); i++) ball(rand(-0.9, 0.9) * k, rand(0.2, 1.5) * k, rand(-0.9, 0.9) * k, rand(0.4, 0.9) * k, rand(2.0, 3.4) * k, rand(0.55, 1.0), rand(1.0, 1.6), rand(1.2, 3.2));
-    for (let i = 0; i < Math.round(3 * k); i++) ball(rand(-0.4, 0.4), rand(1.2, 2.2) * k, rand(-0.4, 0.4), 1.2 * k, rand(3, 4.2) * k, rand(1.1, 1.6), 0.55, rand(2.6, 4.2)); // aufsteigender Pilz
+    const bo = BOOM.tex.value ? booms.find(b => b.life <= 0) || booms[0] : null; // Bildfolge der Explosion; ohne sie bleiben die Leuchtkugeln allein
+    if (bo) { bo.life = bo.max = 1.7 * Math.sqrt(k); bo.vy = 1.1 * k; bo.U.uS.value = 7.5 * k; bo.U.uMir.value = Math.random() < 0.5 ? 1 : 0; bo.m.position.set(pos.x, pos.y + 1.3 * k, pos.z); bo.m.visible = true; }
+    for (let i = 0; i < Math.round((bo ? 2 : 7) * k); i++) ball(rand(-0.9, 0.9) * k, rand(0.2, 1.5) * k, rand(-0.9, 0.9) * k, rand(0.4, 0.9) * k, rand(2.0, 3.4) * k, rand(0.55, 1.0), rand(1.0, 1.6), rand(1.2, 3.2));
+    for (let i = 0; i < Math.round((bo ? 1 : 3) * k); i++) ball(rand(-0.4, 0.4), rand(1.2, 2.2) * k, rand(-0.4, 0.4), 1.2 * k, rand(3, 4.2) * k, rand(1.1, 1.6), 0.55, rand(2.6, 4.2)); // aufsteigender Pilz
     // Druckwelle: Ring am Boden und Staub, der flach nach außen gefegt wird
     const rg = rings.find(r => r.life <= 0) || rings[0]; rg.life = 0.45; rg.r = 11 * k; rg.m.position.set(pos.x, 0.05, pos.z); rg.m.visible = true;
     for (let i = 0; i < 34 * pm; i++) { const a = rand(6.283), sp = rand(7, 15) * k; lit.spawn(pos.x + Math.cos(a) * 0.6, rand(0.05, 0.35), pos.z + Math.sin(a) * 0.6, Math.cos(a) * sp, rand(0.1, 1.1), Math.sin(a) * sp, rand(0.8, 1.7), rand(0.5, 1.1), 0.42, 0.39, 0.34, 0.4, -0.2, 3.2, 1.4); }
@@ -245,7 +329,7 @@ export const FX = {
     let n = Math.round(16 * k * Math.min(1, pm + 0.2));
     for (const d of debris) { if (!n) break; if (d.life > 0 && !d.rest) continue; n--; d.life = rand(5, 9); d.rest = false; d.s = rand(0.035, 0.12) * k; d.trail = Math.random() < 0.45 ? rand(0.5, 1.1) : 0; d.m.scale.setScalar(d.s); d.m.position.set(pos.x + rand(-0.4, 0.4), pos.y + rand(0.1, 0.8), pos.z + rand(-0.4, 0.4)); const a = rand(6.283), sp = rand(3, 13) * k; d.v.set(Math.cos(a) * sp, rand(4, 13) * k, Math.sin(a) * sp); d.rot.set(rand(-14, 14), rand(-14, 14), rand(-14, 14)); d.m.visible = true; }
     // Nachbrand: ein paar Sekunden Flammen und Rauch am Boden
-    burns.push({ x: pos.x, y: Math.max(0.1, pos.y - 0.4), z: pos.z, t: 4.5 * k, k, e: 0 });
+    { const b = { x: pos.x, y: Math.max(0.1, pos.y - 0.4), z: pos.z, t: 4.5 * k, k, e: 0, m: burnFl.find(m => !m.visible) || null }; if (b.m) { b.m.position.set(b.x, b.y - 0.05, b.z); b.m.rotation.y = rand(6.283); b.m.visible = true; b.m.material.uniforms.uK.value = 0.01; } burns.push(b); }
     // Staub rieselt von der Decke
     if (L && L.theme.ceil) for (let i = 0; i < 46 * pm; i++) { const a = rand(6.283), r = rand(0.5, 7); lit.spawn(pos.x + Math.cos(a) * r, L.H - 0.05, pos.z + Math.sin(a) * r, rand(-0.2, 0.2), rand(-2.4, -0.6), rand(-0.2, 0.2), rand(1.2, 2.6), rand(0.1, 0.3), 0.5, 0.47, 0.42, 0.45, 1.5, 0.8, 0.4); }
     for (let i = 0; i < 26 * pm; i++) add.spawn(pos.x + rand(-0.5, 0.5), pos.y + rand(0, 1), pos.z + rand(-0.5, 0.5), rand(-4, 4), rand(0, 6), rand(-4, 4), rand(0.3, 0.75), rand(0.6, 1.6), 3.2, rand(0.8, 1.6), 0.25, 0.85, -2, 2, 2);
@@ -288,6 +372,12 @@ export const FX = {
     const L = G.level; if (L && L.theme.ceil) { for (let i = 0; i < 2; i++) lit.spawn(p.x + rand(-0.3, 0.3), p.y, p.z + rand(-0.3, 0.3), rand(-0.3, 0.3), rand(1.2, 2.2), rand(-0.3, 0.3), rand(2.2, 3.6), rand(0.16, 0.26) * k, 0.06, 0.06, 0.065, 0.3, -0.35, 1.9, 0.6); return; }
     const g = rand(0.04, 0.085); lit.spawn(p.x + rand(-0.35, 0.35), p.y, p.z + rand(-0.35, 0.35), 0.5 + rand(-0.25, 0.3), rand(1.9, 2.9), 0.22 + rand(-0.25, 0.25), rand(7, 10.5), rand(0.5, 0.75) * k, g, g, g * 1.05, 0.5, -0.1, 0.16, rand(0.42, 0.62) * k, 0, 1);
   },
+  // Brand aufstellen. items: [x, y, z, Breite, Höhe] je Flamme (Fußpunkt); heat: Größe des Hitzeflimmerns in Metern (0 = keines), p: Mittelpunkt, calm: ruhige Flamme (Kerze)
+  fire(parent, items, { heat = 0, p = null, calm = 0 } = {}) { const ms = []; for (const kind of ['big', 'small']) { const it = items.filter(i => (i[5] ? 'big' : 'small') === kind); if (it.length) { const m = flameMesh(it, calm, kind); parent.add(m); ms.push(m); } }
+    const h = { ms, heat, p: p || ms[0].geometry.boundingSphere.center.clone(), kk: 1, set k(v) { h.kk = v; for (const m of ms) { m.material.uniforms.uK.value = v; m.visible = v > 0.01; } }, get k() { return h.kk; },
+      dispose() { flameSet.delete(h); for (const m of ms) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); m.material.dispose(); } } }; flameSet.add(h); return h; },
+  // Wärmequellen für das Hitzeflimmern im Bild (main.js): [x, y, z, Größe, Stärke]
+  heat() { const out = []; for (const h of flameSet) if (h.heat > 0 && h.k > 0.05) out.push([h.p.x, h.p.y, h.p.z, h.heat, Math.min(1, h.k)]); for (const b of burns) out.push([b.x, b.y, b.z, 1.1 * b.k, Math.min(1, b.t / 2.5)]); return out; },
   // Flammen: helle Schwaden, die aufsteigen, schrumpfen und von Gelb nach Rot verlöschen
   flame(p, k = 1) { for (let i = 0; i < 2; i++) { const h = Math.random(); add.spawn(p.x + rand(-0.45, 0.45) * k, p.y + rand(-0.1, 0.25), p.z + rand(-0.6, 0.6) * k, rand(-0.25, 0.25), rand(1.3, 2.6), rand(-0.25, 0.25), rand(0.4, 0.75), rand(0.4, 0.7) * k, 2.4 + h, 0.75 + h * 0.6, 0.12 + h * 0.2, 0.5, -0.6, 0.6, -0.45 * k, 0, 1); } },
   // Staub in einer Lichtbahn: ein winziges, schwach leuchtendes Korn irgendwo zwischen Fenster (a) und Boden (b), seitlich versetzt (s); es sinkt kaum merklich
@@ -298,6 +388,10 @@ export const FX = {
   ember(pos, c = [3, 0.6, 0.15]) { add.spawn(pos.x, pos.y, pos.z, rand(-0.4, 0.4), rand(0.3, 1.2), rand(-0.4, 0.4), rand(0.5, 1.2), rand(0.03, 0.06), c[0], c[1], c[2], 0.9, -0.5, 0.5); },
 
   update(dt, camera, flashOn) {
+    FT.value += dt;
+    for (const F of [FLIP.big, FLIP.small]) if (!F.tex.value) { const t = fxTex(F.name); if (t) { F.tex.value = t; F.has.value = 1; } } if (!BOOM.tex.value) BOOM.tex.value = fxTex('fx_boom');
+    // Explosionen: die Bildfolge läuft anfangs schnell und wird langsamer, der Ball steigt und verblasst am Ende zu Rauch
+    for (const b of booms) if (b.life > 0) { b.life -= dt; if (b.life <= 0) { b.m.visible = false; continue; } const q = 1 - b.life / b.max; b.U.uF.value = 24 * (1 - Math.pow(1 - q, 1.7)); b.U.uA.value = Math.min(1, (1 - q) * 3.5); b.U.uS.value += dt * 1.2; b.m.position.y += b.vy * dt * (1 - q * 0.6); }
     // Kontaktschatten: wo die Qualitätsstufe keine echten Schatten rechnet, liegt unter jeder Figur ein weicher dunkler Fleck – sie schwebt dann nicht über dem Boden
     if (!G.q.shadows || this.blobs) {
       if (!this.blobs) { const cv = document.createElement('canvas'); cv.width = cv.height = 64; const c2 = cv.getContext('2d'), gr = c2.createRadialGradient(32, 32, 2, 32, 32, 31); gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.3)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
@@ -363,7 +457,9 @@ export const FX = {
     }
     // Nachbrand am Explosionsort: Flammenzungen, Glut und eine Rauchsäule, die langsam versiegt
     for (let i = burns.length - 1; i >= 0; i--) {
-      const b = burns[i]; b.t -= dt; if (b.t <= 0) { burns.splice(i, 1); continue; } b.e -= dt; if (b.e > 0) continue; b.e = 0.045; const f = Math.min(1, b.t / 2.5);
+      const b = burns[i]; b.t -= dt; if (b.t <= 0) { if (b.m) b.m.visible = false; burns.splice(i, 1); continue; }
+      if (b.m) { const u = b.m.material.uniforms.uK, aim = b.k * Math.min(1, b.t / 2.2) * Math.min(1, (4.5 * b.k - b.t) / 0.35 + 0.15); u.value += (aim - u.value) * Math.min(1, dt * 8); } // schlägt hoch und sinkt dann in sich zusammen
+      b.e -= dt; if (b.e > 0) continue; b.e = b.m ? 0.11 : 0.045; const f = Math.min(1, b.t / 2.5);
       for (let j = 0; j < 2; j++) add.spawn(b.x + rand(-0.9, 0.9) * b.k, b.y + rand(0, 0.15), b.z + rand(-0.9, 0.9) * b.k, rand(-0.2, 0.2), rand(0.8, 2.1) * f, rand(-0.2, 0.2), rand(0.25, 0.5), rand(0.16, 0.34) * f, 3, rand(0.9, 1.5), 0.2, 0.8, -1, 1, 1.5);
       lit.spawn(b.x + rand(-0.6, 0.6), b.y + 0.5, b.z + rand(-0.6, 0.6), rand(-0.3, 0.3), rand(1.4, 2.6), rand(-0.3, 0.3), rand(2, 3.6), rand(0.5, 0.9) * b.k, 0.09, 0.085, 0.08, 0.5 * f, -0.3, 0.7, 1.1);
       if (Math.random() < 0.3) this.ember(V.set(b.x + rand(-0.8, 0.8), b.y + 0.2, b.z + rand(-0.8, 0.8)));
