@@ -55,6 +55,7 @@ Kapitel 1 spielt im Freien auf dem Aschaffenburger Schlossplatz – wahlweise be
 Dort liegen vier Waffen: eine Schrotflinte wenige Schritte vom Start, Maschinenpistole und Sturmgewehr auf dem Weg über den Platz,
 eine zweite Schrotflinte vor dem Sanitätszelt. Jede steht unter einer Lichtsäule; eine Marke im Bild zeigt Richtung und Entfernung der nächsten, die noch fehlt.
 Danach geht es ins Sanatorium Kaltenbrunn: Ostflügel, Kanäle, Labor und Garten mit dem Endgegner.
+Kapitel 6 ist im Kapitelmenü von Anfang an wählbar (die übrigen Kapitel werden der Reihe nach freigespielt).
 Kapitel 6 führt über das Gelände eines Eisenwerks in Laufach im Spessart: von der Hauptstraße durch den Werkshof, über den Bach und
 am Formkastenlager unter der Kranbahn vorbei zum Bahndamm. Auch hier ist die Tageszeit wählbar.
 
@@ -267,8 +268,14 @@ Die Skripte brauchen Playwright mit Chromium.
   mehrere schleppende Gangarten, drei Schläge, das Taumeln nach schweren Treffern und ein Sturz nach hinten; alles andere sind berechnete
   Bewegungen des Gerüsts. Es gibt keine Ragdoll-Physik: Leichen fallen nicht über Kanten
   und stützen sich nicht an Wänden ab.
-- **Tiere:** Tauben, kreisende Vögel, Fledermäuse, Katzen, Fuchs und Rehe sind einfache, aus wenigen Flächen gebaute
-  Figuren. Sie flüchten vor Lärm und Explosionen und sind verwundbar; aus der Nähe sehen sie grob aus.
+- **Tiere:** Die Ratten sind ein gescanntes Modell (Poly Haven, CC0) in vier Fellhelligkeiten; es ist eine starre Figur
+  ohne Beinbewegung, die beim Laufen leicht hüpft. Katzen sitzen in Ruhe als gescannte Figur: eine Katzenstatue von
+  Poly Haven, deren Stein durch Fell in der Farbe des Tiers ersetzt ist (die Augen sind geschlossen, die Katze döst).
+  Schlendert oder flüchtet die Katze, wird sie durch eine berechnete Figur ersetzt (durchgehend geformter Körper,
+  Fellmuster, pendelnder Schwanz, Beine ohne Kniegelenk); der Wechsel geschieht ohne Übergang und die berechnete
+  Figur ist aus der Nähe sichtbar einfacher. Fuchs und Rehe im Garten, Tauben, kreisende Vögel und Fledermäuse sind
+  berechnete Figuren. Ein frei verwendbares, animiertes Katzenmodell war nicht zu finden. Die Tiere flüchten vor Lärm
+  und Explosionen und sind verwundbar.
 - **Aufgewirbelter Staub:** Schritte (deutlich erst im Sprint), Absprung und Landung, Schritte und Stürze der Gegner,
   aufschlagende Glieder, abprallende Granaten und der Mündungsknall dicht über dem Boden wirbeln Staub auf. Menge und
   Farbe richten sich nach dem Untergrund (viel auf Erde und Pflaster, wenig auf feuchtem Beton und Laborboden); im Wasser

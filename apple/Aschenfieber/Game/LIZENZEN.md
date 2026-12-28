@@ -372,3 +372,5 @@ aufgenommen und als gekreuzte Flächen aufgestellt (`tools/baumbild.py`, `tools/
 | `p_shelf`, `p_desk`, `p_drawer`, `p_stool` | steel_frame_shelves_03, metal_office_desk, drawer_cabinet, metal_stool_01 |
 | `p_micro`, `p_chem`, `p_ext`, `p_sign` | industrial_microscope, chemistry_set, korean_fire_extinguisher_01, WetFloorSign_01 |
 | `p_cart`, `p_truck`, `p_gen`, `p_propane` | industrial_storage_cart, hand_truck, portable_generator, propane_tank |
+| `p_rat` | street_rat (Wanderratte; alle Ratten im Spiel, in vier Fellhelligkeiten abgetönt) |
+| `p_catst` | concrete_cat_statue (Katzenfigur; dient als sitzende Katze: der Stein ist durch Fell in der Farbe des Tiers ersetzt, das Relief der Figur bleibt als Fellstruktur) |

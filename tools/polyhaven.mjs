@@ -29,6 +29,8 @@ const LIST = {
   p_treeb:    ['jacaranda_tree',           7000, 512,  [+(process.env.KB || 0.05), +(process.env.SB || 3.2)]], p_treeb2: ['jacaranda_tree', 2500, 256, [0.012, 6.5]],
   p_treec:    ['island_tree_02',           7000, 512,  [+(process.env.KC || 0.05), +(process.env.SC || 3.2)]], p_treec2: ['island_tree_02', 2500, 256, [0.012, 6.5]],
   p_firs:     ['fir_sapling',              2500, 512,  [+(process.env.KF || 0.035), +(process.env.SF || 3.6)]],
+  // Tiere: Wanderratte (Scan) und eine Katzenfigur
+  p_rat:      ['street_rat',               3000, 512], p_catst:   ['concrete_cat_statue',      3000, 512],
   // die Tannen entstehen aus dem dichten Scan fir_tree_01 als Baumbilder: tools/baumbild.py und tools/baumbild.mjs
 };
 const get = (url, file) => { if (!fs.existsSync(file)) execFileSync('curl', ['-s', '-L', '--fail', '--max-time', '600', '-A', UA, '-o', file, url]); };

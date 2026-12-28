@@ -12,7 +12,7 @@ import { prop, propSize } from './props.js';
 const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const tplOf = (g) => { const n = g.index ? g.toNonIndexed() : g; return { p: n.attributes.position.array, n: n.attributes.normal.array, u: n.attributes.uv.array }; };
 const TPL = {
-  box: tplOf(new THREE.BoxGeometry(1, 1, 1)), c6: tplOf(new THREE.CylinderGeometry(1, 1, 1, 6)), c10: tplOf(new THREE.CylinderGeometry(1, 1, 1, 10)), sph: tplOf(new THREE.SphereGeometry(1, 8, 6)),
+  box: tplOf(new THREE.BoxGeometry(1, 1, 1)), c6: tplOf(new THREE.CylinderGeometry(1, 1, 1, 6)), c10: tplOf(new THREE.CylinderGeometry(1, 1, 1, 10)), sph: tplOf(new THREE.SphereGeometry(1, 8, 6)), sph2: tplOf(new THREE.SphereGeometry(1, 16, 11)),
   quad: tplOf(new THREE.PlaneGeometry(1, 1)), cone: tplOf(new THREE.ConeGeometry(1, 1, 7)), tor: tplOf(new THREE.TorusGeometry(1, 0.09, 5, 14)),
   c8: tplOf(new THREE.CylinderGeometry(1, 1, 1, 8)), c16: tplOf(new THREE.CylinderGeometry(1, 1, 1, 16)),
 };
@@ -181,6 +181,32 @@ function atlas() {
 
 // ---------- Werkstoffe ----------
 let MATS = null;
+// Schlauchkörper für Tiere (Rumpf, Beine, Schwanz): Stützpunkte [Höhe, Länge, halbe Breite, halbe Dicke] längs einer Linie in der
+// Hochebene, weich nachgezogen und mit geglätteten Normalen; kf(t, oben, seite) gibt die Helligkeit je Punkt (Fellzeichnung)
+function tube(st, o = {}) {
+  const seg = o.seg || 14, sub = o.sub || 4, us = o.uv || 6, Q = [], cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+  for (let i = 0; i < st.length - 1; i++) { const a = st[Math.max(0, i - 1)], b = st[i], c = st[i + 1], d = st[Math.min(st.length - 1, i + 2)]; for (let k = 0; k < sub; k++) Q.push([0, 1, 2, 3].map(m => cr(a[m], b[m], c[m], d[m], k / sub))); }
+  Q.push(st[st.length - 1].slice(0, 4)); const n = Q.length, P = [], T = [], vt = Math.max(1, Math.round(Q.reduce((a, q) => a + q[2] + q[3], 0) / n * 3.1416 * us)); let len = 0; // vt: ganze Kacheln um den Umfang, damit das Fellbild nicht gestaucht wird
+  for (let i = 0; i < n; i++) { const a = Q[Math.max(0, i - 1)], b = Q[Math.min(n - 1, i + 1)], q = Q[i]; let ty = b[0] - a[0], tz = b[1] - a[1]; const tl = Math.hypot(ty, tz) || 1; ty /= tl; tz /= tl; T.push([ty, tz]); if (i) len += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]);
+    const ring = []; for (let j = 0; j <= seg; j++) { const th = j / seg * 6.2832, cs = Math.cos(th), sn = Math.sin(th), pt = [cs * Math.max(q[2], 0.0004), q[0] + sn * Math.max(q[3], 0.0004) * tz, q[1] - sn * Math.max(q[3], 0.0004) * ty]; pt.uv = [len * us, j / seg * vt]; pt.k = (o.kf ? o.kf(i / (n - 1), sn, cs) : 1) * (0.93 + 0.14 * Math.abs(Math.sin(i * 12.9898 + (j % seg) * 78.233) * 43758.5453 % 1)); ring.push(pt); } P.push(ring); }
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], out = { p: [], n: [], u: [], k: [] };
+  for (let i = 0; i < n; i++) for (let j = 0; j <= seg; j++) { const pt = P[i][j], v = cross(sub3(P[i][(j + 1) % seg], P[i][(j + seg - 1) % seg]), sub3(P[Math.min(n - 1, i + 1)][j], P[Math.max(0, i - 1)][j])), l = Math.hypot(v[0], v[1], v[2]) || 1, sg = v[0] * pt[0] + v[1] * (pt[1] - Q[i][0]) + v[2] * (pt[2] - Q[i][1]) < 0 ? -1 : 1; pt.n = [v[0] / l * sg, v[1] / l * sg, v[2] / l * sg]; }
+  const tri = (a, b, c) => { const f = cross(sub3(b, a), sub3(c, a)); if (f[0] * (a.n[0] + b.n[0] + c.n[0]) + f[1] * (a.n[1] + b.n[1] + c.n[1]) + f[2] * (a.n[2] + b.n[2] + c.n[2]) < 0) { const t = b; b = c; c = t; } for (const q of [a, b, c]) { out.p.push(q[0], q[1], q[2]); out.n.push(...q.n); out.u.push(...q.uv); out.k.push(q.k); } };
+  for (let i = 0; i < n - 1; i++) for (let j = 0; j < seg; j++) { tri(P[i][j], P[i + 1][j], P[i + 1][j + 1]); tri(P[i][j], P[i + 1][j + 1], P[i][j + 1]); }
+  for (const [i, sg] of [[0, -1], [n - 1, 1]]) { const c0 = [0, Q[i][0], Q[i][1]]; c0.n = [0, T[i][0] * sg, T[i][1] * sg]; c0.uv = P[i][0].uv; c0.k = P[i][0].k; for (let j = 0; j < seg; j++) tri(c0, P[i][j], P[i][j + 1]); }
+  return out;
+}
+// Wohin blickt ein gescanntes Tier? Ratte: der schwere Körper liegt vor dem dünnen Schwanz; sitzende Katze: der Kopf (oberes Drittel) ragt nach vorn.
+// Ergebnis: Drehung um die Hochachse, die das Modell nach vorn (+z) ausrichtet. Je Modell einmal berechnet.
+const FACE = {};
+function faceYaw(name, m, top) { if (FACE[name] !== undefined) return FACE[name]; m.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(m), v = new THREE.Vector3(), lim = box.min.y + (box.max.y - box.min.y) * 0.68; let ax = 0, az = 0, an = 0, tx = 0, tz = 0, tn = 0;
+  m.traverse((o) => { if (!o.isMesh) return; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { v.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld); ax += v.x; az += v.z; an++; if (v.y > lim) { tx += v.x; tz += v.z; tn++; } } });
+  const dx = top ? tx / (tn || 1) - ax / (an || 1) : ax / (an || 1) - (box.min.x + box.max.x) / 2, dz = top ? tz / (tn || 1) - az / (an || 1) : az / (an || 1) - (box.min.z + box.max.z) / 2; return (FACE[name] = -Math.atan2(dx, dz)); }
+// Fellbild: tausende kurze Haarstriche in Wuchsrichtung (längs des Körpers), hell und dunkel gemischt; dient zugleich als Relief
+function furTex() { const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), R = rng(8123); c.fillStyle = '#b4b4b4'; c.fillRect(0, 0, n, n); c.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) { const x = R() * n, y = R() * n, l = 6 + R() * 12, a = (R() - 0.5) * 0.5, v = 110 + R() * 145 | 0; c.strokeStyle = `rgba(${v},${v},${v},${0.35 + R() * 0.4})`; c.lineWidth = 0.6 + R() * 0.9;
+    for (const ox of [0, -n, n]) for (const oy of [0, -n, n]) { if (x + ox < -20 || x + ox > n + 20 || y + oy < -20 || y + oy > n + 20) continue; c.beginPath(); c.moveTo(x + ox, y + oy); c.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); c.stroke(); } }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
 // Metallic-Flocken: winzige, zufällig gekippte Plättchen als Normalenbild (aus der Ferne mittelt es sich zu glattem Lack)
 function flakes() { const n = 256, cv = document.createElement('canvas'); cv.width = cv.height = n; const c = cv.getContext('2d'), im = c.createImageData(n, n), R = rng(5519);
   for (let i = 0; i < n * n; i++) { const a = R() * 6.283, t = R() < 0.3 ? R() * 0.9 : R() * 0.3; im.data[i * 4] = 128 + Math.cos(a) * t * 127; im.data[i * 4 + 1] = 128 + Math.sin(a) * t * 127; im.data[i * 4 + 2] = 255; im.data[i * 4 + 3] = 255; }
@@ -202,6 +228,7 @@ function mats() {
     decal: std({ map: A, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, roughness: 0.9 }),
     cut: std({ map: A, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 }),
     add: addM(), addA: addM(), addB: addM(), addC: addM(), glow: bas({}),
+    fur: (() => { const ft = furTex(); return new THREE.MeshPhysicalMaterial({ ...V, map: ft, roughness: 0.92, metalness: 0, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.3, 0.28, 0.25) }); })(),
     cglass: std({ transparent: true, opacity: 0.8, roughness: 0.02, metalness: 0, depthWrite: false }), char: std({ roughness: 0.95, side: THREE.DoubleSide }), // Autoscheiben (getönt, durchsichtig) und verkohltes Blech
   };
   // Gras wiegt sich im Wind: die Halme werden oben seitlich ausgelenkt, jeder Büschel mit eigener Phase
@@ -211,6 +238,7 @@ function mats() {
   for (const k of ['sandstone', 'facade', 'roof', 'slate', 'planks', 'platanus', 'lawn', 'sheet', 'shutter', 'brick', 'asphalt']) Object.defineProperty(MATS, k, { configurable: true, get() { const v = mat(k, V); Object.defineProperty(MATS, k, { value: v }); return v; } });
   return MATS;
 }
+const FUR = 'fur'; // Fell: gezeichnete Haarstruktur mit weichem Randschimmer, eingefärbt je Tier
 const NOSHADOW = new Set(['decal', 'add', 'addA', 'addB', 'addC', 'glow', 'glass', 'cglass', 'liquid', 'water', 'cut']);
 
 export function dress(L) {
@@ -228,18 +256,19 @@ export function dress(L) {
     O.position.set(x, y, z); O.rotation.set(rx, ry, rz); O.scale.set(sx, sy, sz); O.updateMatrix(); MX.multiplyMatrices(SLOT, O.matrix);
     const id = CH + '|' + key; let b = BATCH.get(id); if (!b) BATCH.set(id, b = { key, ch: CH, p: [], n: [], u: [], c: [] });
     N3.getNormalMatrix(MX); if (typeof col === 'number') C.setHex(col); else C.setRGB(col[0], col[1], col[2]); // Zahl: Farbwert; Liste: linearer Faktor, darf über 1 liegen
-    const cr = C.r * SHADE, cg = C.g * SHADE, cb = C.b * SHADE, e = MX.elements, ne = N3.elements, P = t.p, Nn = t.n, U = t.u;
+    const cr = C.r * SHADE, cg = C.g * SHADE, cb = C.b * SHADE, e = MX.elements, ne = N3.elements, P = t.p, Nn = t.n, U = t.u, Kv = t.k;
     for (let i = 0, j = 0; i < P.length; i += 3, j += 2) {
       const px = P[i], py = P[i + 1], pz = P[i + 2], nx = Nn[i], ny = Nn[i + 1], nz = Nn[i + 2];
       b.p.push(e[0] * px + e[4] * py + e[8] * pz + e[12], e[1] * px + e[5] * py + e[9] * pz + e[13], e[2] * px + e[6] * py + e[10] * pz + e[14]);
       const a = ne[0] * nx + ne[3] * ny + ne[6] * nz, bb = ne[1] * nx + ne[4] * ny + ne[7] * nz, cc = ne[2] * nx + ne[5] * ny + ne[8] * nz, l = Math.hypot(a, bb, cc) || 1; b.n.push(a / l, bb / l, cc / l);
       if (uv) b.u.push(uv[0] + U[j] * uv[2], uv[1] + U[j + 1] * uv[3]); else b.u.push(U[j], U[j + 1]);
-      b.c.push(cr, cg, cb);
+      if (Kv) { const f = Kv[i / 3]; b.c.push(cr * f, cg * f, cb * f); } else b.c.push(cr, cg, cb);
     }
   }
   const b = (k, w, h, d, x, y, z, col, ry = 0, rx = 0, rz = 0) => put(k, TPL.box, w, h, d, x, y, z, col, rx, ry, rz);
   const c = (k, r, h, x, y, z, col, ax = 'y', seg = 10) => put(k, seg === 6 ? TPL.c6 : TPL.c10, r, h, r, x, y, z, col, ax === 'z' ? Math.PI / 2 : 0, 0, ax === 'x' ? Math.PI / 2 : 0);
   const s = (k, a, bb, cc, x, y, z, col, ry = 0) => put(k, TPL.sph, a, bb, cc, x, y, z, col, 0, ry, 0);
+  const s2 = (k, a, bb, cc, x, y, z, col, rx = 0) => put(k, TPL.sph2, a, bb, cc, x, y, z, col, rx, 0, 0); // feiner gerundet, für Tiere
   const tor = (k, r, x, y, z, col, ry = 0, rx = 0) => put(k, TPL.tor, r, r, r, x, y, z, col, rx, ry, 0);
   const d = (tile, w, h, x, y, col = 0xffffff, rz = 0, z = 0.008, key = 'decal') => put(key, TPL.quad, w, h, 1, x, y, z, col, 0, 0, rz, UV[tile]);   // an der Wand
   const f = (tile, w, h, x, z, col = 0xffffff, a = 0, y = 0.012, key = 'decal') => put(key, TPL.quad, w, h, 1, x, y, z, col, -Math.PI / 2, 0, a, UV[tile]); // auf dem Boden
@@ -875,9 +904,16 @@ export function dress(L) {
   if (th !== 'forest') {
     const cells = []; for (let r = 0; r < L.h; r++) for (let cc = 0; cc < L.w; cc++) if (L.ch(cc, r) === '.' && Math.hypot(L.cx(cc) - L.start.x, L.cx(r) - L.start.z) > 7) cells.push([cc, r]);
     const n = Math.min(cells.length, { sanatorium: 6, sewer: 9, lab: 4, city: 6 }[th] || 4);
-    for (let i = 0; i < n; i++) { const [cc, r] = cells.splice(ri(cells.length), 1)[0], sc = rr(0.85, 1.25);
-      const g = dyn(() => { const col = pk([0x2a231c, 0x1c1814, 0x3a3028]); s('matte', 0.045, 0.045, 0.1, 0, 0.05, 0, col); s('matte', 0.03, 0.03, 0.05, 0, 0.045, 0.11, col); put('matte', TPL.cone, 0.016, 0.05, 0.016, 0, 0.04, 0.16, 0x4a3830, Math.PI / 2); for (const sx of [-1, 1]) s('matte', 0.014, 0.016, 0.006, sx * 0.022, 0.075, 0.095, 0x6a4a44); c('matte', 0.006, 0.17, 0, 0.03, -0.17, 0x6a4a44, 'z', 6); });
-      g.scale.setScalar(sc); const o = { g, x: L.cx(cc) + rr(-1.2, 1.2), z: L.cx(r) + rr(-1.2, 1.2), yaw: rr(0, 6), st: 0, t: rr(1, 4), tx: 0, tz: 0, dead: false }; g.position.set(o.x, 0, o.z); rats.push(o); }
+    for (let i = 0; i < n; i++) { const [cc, r] = cells.splice(ri(cells.length), 1)[0], sc = rr(0.62, 0.86);
+      // Wanderratte: durchgehend geformter Körper von der spitzen Schnauze bis zum runden Hinterteil, runde nackte Ohren, Knopfaugen, rosa Pfoten, langer nackter Schwanz am Boden
+      const scanRat = prop('p_rat', { h: 0.105, tint: pk([0xffffff, 0xd8d0c8, 0xb8b0a8, 0xe8dccc]) }); // gescannte Wanderratte (Poly Haven), in vier Fellhelligkeiten
+      const g = scanRat ? (() => { const w = new THREE.Group(); scanRat.rotation.y = faceYaw('p_rat', scanRat, false); w.add(scanRat); root.add(w); return w; })() : dyn(() => { const col = pk([0x4a4036, 0x3a332c, 0x5a4e42, 0x66584a]), skin = 0x9a6c64;
+        put(FUR, tube([[0.036, -0.096, 0.006, 0.006], [0.046, -0.076, 0.03, 0.032], [0.052, -0.02, 0.04, 0.044], [0.048, 0.05, 0.032, 0.034], [0.046, 0.098, 0.023, 0.024], [0.044, 0.126, 0.021, 0.021], [0.039, 0.162, 0.011, 0.011], [0.037, 0.186, 0.004, 0.004]], { kf: (t, up) => 1 - 0.22 * up, uv: 14 }), 1, 1, 1, 0, 0, 0, col);
+        s2('matte', 0.0052, 0.0052, 0.0052, 0, 0.037, 0.188, skin); b('matte', 0.06, 0.0015, 0.0015, 0, 0.037, 0.172, 0xcfcac0);
+        for (const sx of [-1, 1]) { s2('matte', 0.0105, 0.012, 0.004, sx * 0.018, 0.067, 0.106, 0x7a5a54); s2('paint', 0.0042, 0.0042, 0.0042, sx * 0.0155, 0.053, 0.14, 0x050505);
+          for (const sz of [0.065, -0.05]) { s2('matte', 0.0065, 0.0042, 0.013, sx * 0.02, 0.0042, sz + 0.007, skin); c(FUR, 0.0065, 0.022, sx * 0.02, 0.015, sz, col, 'y', 6); } }
+        put('matte', tube([[0.03, 0.01, 0.0075, 0.0075], [0.012, -0.03, 0.0065, 0.0065], [0.008, -0.1, 0.005, 0.005], [0.007, -0.17, 0.0032, 0.0032], [0.006, -0.215, 0.0012, 0.0012]], { seg: 6, sub: 3 }), 1, 1, 1, 0, 0, -0.088, skin, 0, rr(-0.35, 0.35)); });
+      g.scale.setScalar(scanRat ? sc * 1.25 : sc); if (!scanRat) g.traverse(m => { if (m.isMesh) m.receiveShadow = false; }); const o = { g, x: L.cx(cc) + rr(-1.2, 1.2), z: L.cx(r) + rr(-1.2, 1.2), yaw: rr(0, 6), st: 0, t: rr(1, 4), tx: 0, tz: 0, dead: false }; g.position.set(o.x, 0, o.z); rats.push(o); }
   }
   for (const cr of critters.slice(0, 7)) {
     const g = dyn(() => { s('matte', 0.06, 0.065, 0.12, 0, 0.09, 0, 0x08080a); s('matte', 0.04, 0.04, 0.045, 0, 0.16, 0.09, 0x08080a); put('matte', TPL.cone, 0.012, 0.06, 0.012, 0, 0.155, 0.15, 0x1a1a1c, Math.PI / 2); b('matte', 0.07, 0.01, 0.12, 0, 0.07, -0.15, 0x08080a, 0, 0.3); for (const sx of [-1, 1]) c('matte', 0.004, 0.06, sx * 0.02, 0.03, 0, 0x2a2a2a, 'y', 6); });
@@ -918,19 +954,46 @@ export function dress(L) {
   if (th === 'sewer' || (th === 'city' && !DAY)) for (let i = 0; i < (low ? 3 : 8); i++) { const o = { ...flyer(batM, rr(0.2, 0.28)), l: null, x: 0, y: 0, z: 0, w1: rr(1.6, 2.6), ph: rr(0, 6), p2: rr(0, 6) }; o.g.visible = false; bats.push(o); }
   let batInit = false;
   // Vierbeiner: Katzen in der Stadt, Fuchs und Rehe im Garten. Rumpf, Kopf und vier Beine als eigene Teile, damit sie laufen und sich umsehen können
-  const BEAST = { cat: { l: 0.3, w: 0.08, leg: 0.15, hd: 0.058, R: 5.5, sp: 6.2, r: 0.2 }, fox: { l: 0.46, w: 0.1, leg: 0.24, hd: 0.07, R: 8.5, sp: 6.8, r: 0.28 }, deer: { l: 0.8, w: 0.17, leg: 0.56, hd: 0.09, R: 11, sp: 8.2, r: 0.42 } };
-  const beasts = [];
+  const BEAST = { cat: { l: 0.4, w: 0.08, leg: 0.17, hd: 0.058, R: 5.5, sp: 6.2, r: 0.22 }, fox: { l: 0.46, w: 0.1, leg: 0.24, hd: 0.07, R: 8.5, sp: 6.8, r: 0.28 }, deer: { l: 0.8, w: 0.17, leg: 0.56, hd: 0.09, R: 11, sp: 8.2, r: 0.42 } };
+  const beasts = [], sitMats = []; let furSit = null;
   const beast = (kind, x, z) => { const K = BEAST[kind], { l, w, leg, hd } = K, by = leg + w * 0.8, lr = w * 0.28;
     const col = kind === 'cat' ? pk([0x18181a, 0x6a6a6e, 0xb06a2a, 0x3a3028, 0xc8c4bc]) : kind === 'fox' ? 0xa8521c : pk([0x6a4a30, 0x7a5636]), dk = C2.setHex(col).multiplyScalar(0.55).getHex(), nl = kind === 'deer' ? 0.34 : 0;
-    const g = dyn(() => { s('matte', w, w * 1.05, l / 2, 0, by, 0, col);
-      if (kind === 'deer') { put('matte', TPL.c10, w * 0.5, nl, w * 0.5, 0, by + nl * 0.42, l / 2 + nl * 0.16, col, 0.5); s('matte', w * 0.75, w * 0.7, 0.08, 0, by + 0.03, -l / 2 + 0.02, 0xd8d0c0); }
-      else if (kind === 'fox') { s('matte', 0.05, 0.05, 0.15, 0, by - 0.02, -l / 2 - 0.13, col); s('matte', 0.035, 0.035, 0.05, 0, by - 0.02, -l / 2 - 0.27, 0xe8e4dc); s('matte', w * 0.7, w * 0.6, 0.08, 0, by - w * 0.4, l / 2 - 0.1, 0xe0dcd0); }
-      else put('matte', TPL.c6, 0.012, 0.24, 0.012, 0, by + 0.08, -l / 2 - 0.06, col, -0.7); });
-    const head = dyn(() => { s('matte', hd, hd * 0.95, hd * 1.15, 0, 0, 0, col); s('matte', hd * 0.5, hd * 0.45, hd * (kind === 'cat' ? 0.5 : 0.95), 0, -hd * 0.25, hd * (kind === 'cat' ? 0.85 : 1.25), kind === 'fox' ? 0xe0dcd0 : dk); s('matte', hd * 0.16, hd * 0.14, hd * 0.14, 0, -hd * 0.2, hd * (kind === 'cat' ? 1.3 : 2.1), 0x0a0a0a);
-      const e = hd * (kind === 'deer' ? 0.42 : 0.36); for (const sx of [-1, 1]) { put('matte', TPL.cone, e, e * (kind === 'deer' ? 2.6 : 2), e * 0.5, sx * hd * 0.62, hd * (kind === 'deer' ? 1.0 : 1.05), -hd * 0.25, kind === 'fox' ? 0x2a1c14 : col, 0, 0, sx * (kind === 'deer' ? -0.7 : -0.2)); s('matte', hd * 0.13, hd * 0.13, hd * 0.08, sx * hd * 0.5, hd * 0.2, hd * 0.85, kind === 'cat' ? 0x9ab040 : 0x0a0a0a); } });
-    g.add(head); head.position.set(0, kind === 'deer' ? by + nl * 0.9 + hd * 0.2 : by + w * 0.45, kind === 'deer' ? l / 2 + nl * 0.42 : l / 2 + hd * 0.55); head.userData.y0 = head.position.y;
-    const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const lg = dyn(() => { c('matte', lr, leg * 0.55, 0, -leg * 0.27, 0, col, 'y', 6); c('matte', lr * 0.72, leg * 0.5, 0, -leg * 0.75, 0, kind === 'cat' ? col : dk, 'y', 6); }); g.add(lg); lg.position.set(sx * w * 0.55, leg, sz * (l / 2 - lr * 1.6)); return lg; });
-    const o = { kind, K, g, head, legs, x, z, yaw: rr(0, 6), st: 0, t: rr(1, 5), tx: 0, tz: 0, ph: 0, look: 0, lookT: 0, graze: 0, hp: 0, dead: false, fall: 0, side: 1 }; g.position.set(x, 0, z); g.rotation.y = o.yaw; beasts.push(o); return o; };
+    const cat = kind === 'cat', fur = FUR, pat = cat ? ri(4) : 0, wh = 0xd4d0c8, paw = pat >= 2 ? wh : col, eye = pk([0x8a9a3a, 0xa8882a, 0x6a8a58]); // Fell der Katze: 0 einfarbig, 1 getigert, 2 weiße Brust und Pfoten, 3 dazu weiße Schnauze und Schwanzspitze
+    const hy = kind === 'deer' ? by + nl * 0.9 + hd * 0.2 : by + w * 0.45, hz = kind === 'deer' ? l / 2 + nl * 0.42 : l / 2 + hd * 0.55, tab = (t, up) => (pat === 1 && up > -0.35 && Math.sin(t * 46 + 1) > 0.35 ? 0.5 : 1); // Tigerstreifen quer über Rücken und Flanken
+    const g = dyn(() => {
+      // Rumpf in einem Stück: Hinterteil, Kruppe, Taille, Brustkorb, Schulter, Halsansatz; Bauch heller als der Rücken
+      const T = [[by - w * 0.2, -l / 2 - w * 0.12, w * 0.15, w * 0.18], [by, -l / 2 + w * 0.3, w * 0.72, w * 0.84], [by + w * 0.06, -l * 0.28, w * 0.96, w * 1.08], [by, -l * 0.03, w * 0.86, w * 0.94], [by + w * 0.03, l * 0.22, w * 0.93, w * 1.1], [by + w * 0.14, l * 0.4, w * 0.74, w * 0.9]];
+      if (cat) { T.length = 0; T.push([by - 0.01, -l / 2 - 0.005, 0.012, 0.014], [by + 0.002, -l / 2 + 0.03, 0.046, 0.055], [by + 0.006, -l * 0.27, 0.056, 0.066], [by + 0.006, -l * 0.02, 0.05, 0.056], [by - 0.002, l * 0.22, 0.054, 0.068], [by + 0.006, l * 0.38, 0.046, 0.06], [by + 0.022, l * 0.47, 0.036, 0.042], [hy - hd * 0.15, hz - hd * 0.3, hd * 0.55, hd * 0.58]); }
+      else if (kind === 'deer') T.push([by + w * 0.3, l / 2 + w * 0.15, w * 0.35, w * 0.4]); else T.push([by + w * 0.3, l / 2 - w * 0.05, w * 0.52, w * 0.6], [hy - hd * 0.15, hz - hd * 0.3, hd * 0.6, hd * 0.62]);
+      put(fur, tube(T, { sub: 6, kf: (t, up) => (1 - 0.16 * up) * tab(t, up) }), 1, 1, 1, 0, 0, 0, col);
+      if (kind === 'deer') { put(fur, TPL.c10, w * 0.5, nl, w * 0.5, 0, by + nl * 0.42, l / 2 + nl * 0.16, col, 0.5); s2(fur, w * 0.75, w * 0.7, 0.08, 0, by + 0.03, -l / 2 + 0.02, 0xd8d0c0); }
+      else if (kind === 'fox') { put(fur, tube([[by + 0.01, -l / 2 + 0.04, 0.02, 0.02], [by - 0.01, -l / 2 - 0.05, 0.045, 0.045], [by - 0.03, -l / 2 - 0.16, 0.055, 0.055], [by - 0.04, -l / 2 - 0.25, 0.04, 0.04], [by - 0.045, -l / 2 - 0.31, 0.008, 0.008]], { kf: (t) => (t > 0.8 ? 2.2 : 1) }), 1, 1, 1, 0, 0, 0, col); s2(fur, w * 0.7, w * 0.6, 0.08, 0, by - w * 0.4, l / 2 - 0.1, 0xe0dcd0); }
+      else if (pat >= 2) s2(fur, w * 0.66, w * 0.74, 0.05, 0, by - w * 0.3, l * 0.4, wh); });
+    // Schwanz der Katze als eigenes Teil (er pendelt): lang, entweder hoch getragen oder tief mit aufgebogener Spitze
+    let tail = null; if (cat) { const up = chance(0.5), n = 7, len = 0.047, Q = []; let y = 0, z = 0, a = up ? 0.85 : -0.6; for (let k = 0; k <= n; k++) { const r = k === n ? 0.0045 : 0.0125 - k * 0.0007; Q.push([y, z, r, r]); y += Math.sin(a) * len; z -= Math.cos(a) * len; a += up ? (k < 3 ? 0.2 : -0.14) : 0.23; }
+      tail = dyn(() => put(fur, tube(Q, { seg: 8, kf: (t) => (pat === 3 && t > 0.82 ? 3 : tab(t * 0.8, 1)) }), 1, 1, 1, 0, 0, 0, col)); g.add(tail); tail.position.set(0, by + 0.02, -l / 2 + 0.035); }
+    const head = cat ? dyn(() => { const mz = pat === 3 ? wh : col, e = hd * 0.5; // Katzenkopf: rund, kurze Schnauze mit Backen, große aufrechte Ohren, Augen mit Schlitzpupille, Schnurrhaare
+      s2(fur, hd * 0.95, hd * 0.85, hd * 0.95, 0, 0, 0, col); s2(fur, hd * 0.3, hd * 0.24, hd * 0.3, 0, -hd * 0.3, hd * 0.8, mz); s2('matte', hd * 0.075, hd * 0.05, hd * 0.05, 0, -hd * 0.2, hd * 1.07, 0x6a3a38);
+      for (const sx of [-1, 1]) { s2(fur, hd * 0.4, hd * 0.34, hd * 0.38, sx * hd * 0.38, -hd * 0.34, hd * 0.5, mz); s2('paint', hd * 0.15, hd * 0.14, hd * 0.07, sx * hd * 0.38, hd * 0.1, hd * 0.82, eye); s2('paint', hd * 0.035, hd * 0.12, hd * 0.03, sx * hd * 0.385, hd * 0.1, hd * 0.868, 0x050505);
+        put(fur, TPL.cone, e, e * 1.8, e * 0.5, sx * hd * 0.6, hd * 0.95, -hd * 0.1, col, 0, 0, sx * -0.3); put('matte', TPL.cone, e * 0.62, e * 1.3, e * 0.2, sx * hd * 0.6, hd * 0.92, -hd * 0.1 + e * 0.32, 0x7a5650, 0, 0, sx * -0.3);
+        for (const k of [-1, 0, 1]) b('matte', hd * 0.8, 0.0016, 0.0016, sx * hd * 0.72, -hd * 0.3 + k * hd * 0.06, hd * 0.74, 0xe8e6e0, sx * 0.35, 0, sx * k * 0.2); } })
+    : dyn(() => { s2(fur, hd, hd * 0.95, hd * 1.15, 0, 0, 0, col); s2(fur, hd * 0.5, hd * 0.45, hd * 0.95, 0, -hd * 0.25, hd * 1.25, kind === 'fox' ? 0xe0dcd0 : dk); s2('matte', hd * 0.16, hd * 0.14, hd * 0.14, 0, -hd * 0.2, hd * 2.1, 0x0a0a0a);
+      const e = hd * (kind === 'deer' ? 0.42 : 0.36); for (const sx of [-1, 1]) { put(fur, TPL.cone, e, e * (kind === 'deer' ? 2.6 : 2), e * 0.5, sx * hd * 0.62, hd * (kind === 'deer' ? 1.0 : 1.05), -hd * 0.25, kind === 'fox' ? 0x2a1c14 : col, 0, 0, sx * (kind === 'deer' ? -0.7 : -0.2)); s2('paint', hd * 0.13, hd * 0.13, hd * 0.08, sx * hd * 0.5, hd * 0.2, hd * 0.85, 0x0a0a0a); } });
+    g.add(head); head.position.set(0, hy, hz); head.userData.y0 = head.position.y;
+    // Beine in einem Stück: kräftiger Oberschenkel, schlanker Lauf, Pfote; die Hinterläufe mit dem Knick im Sprunggelenk
+    const legs = [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => { const lg = dyn(() => {
+      const F = sz > 0 ? [[lr * 0.9, 0, lr * 0.95, lr * 1.2], [-leg * 0.25, lr * 0.15, lr * 0.95, lr * 1.2], [-leg * 0.55, 0, lr * 0.68, lr * 0.76], [-leg * 0.85, lr * 0.1, lr * 0.55, lr * 0.58], [-leg + lr * 0.55, lr * 0.3, lr * 0.62, lr * 0.78], [-leg + lr * 0.04, lr * 0.5, lr * 0.5, lr * 0.62]]
+        : [[lr * 1.3, 0, lr * 1.15, lr * 1.8], [-leg * 0.22, lr * 0.5, lr * 1.15, lr * 1.8], [-leg * 0.5, lr * 0.45, lr * 0.78, lr * 1.0], [-leg * 0.68, -lr * 0.6, lr * 0.55, lr * 0.62], [-leg * 0.9, -lr * 0.25, lr * 0.5, lr * 0.55], [-leg + lr * 0.55, lr * 0.2, lr * 0.62, lr * 0.78], [-leg + lr * 0.04, lr * 0.45, lr * 0.5, lr * 0.62]];
+      if (cat) { F.length = 0; if (sz > 0) F.push([0.06, 0, 0.008, 0.012], [0.03, 0, 0.016, 0.022], [-leg * 0.25, 0.002, 0.016, 0.02], [-leg * 0.55, 0, 0.0115, 0.013], [-leg * 0.85, 0.002, 0.0095, 0.0105], [-leg + 0.012, 0.006, 0.0115, 0.015], [-leg + 0.001, 0.01, 0.009, 0.012]);
+        else F.push([0.06, 0, 0.01, 0.02], [0.02, 0.004, 0.02, 0.034], [-leg * 0.22, 0.012, 0.02, 0.032], [-leg * 0.5, 0.012, 0.013, 0.017], [-leg * 0.68, -0.012, 0.0095, 0.011], [-leg * 0.9, -0.005, 0.009, 0.01], [-leg + 0.012, 0.004, 0.0115, 0.015], [-leg + 0.001, 0.009, 0.009, 0.012]); }
+      put(fur, tube(F, { seg: 10, sub: 3, kf: (t) => (cat ? (pat >= 2 && t > 0.86 ? 4 : 1) : t > 0.55 ? 0.55 : 1) }), 1, 1, 1, 0, 0, 0, col); }); g.add(lg); lg.position.set(sx * w * (cat ? 0.45 : 0.55), leg, sz * (l / 2 - lr * 1.6)); return lg; });
+    g.traverse(m => { if (m.isMesh) m.receiveShadow = false; }); // das Schattenbild ist für so kleine Körper zu grob (dunkle Streifen am Fell)
+    // Sitzende Katze: die gescannte Figur (Poly Haven) mit Fell in der Farbe des Tiers statt Stein; ihr Relief bleibt als Fellstruktur erhalten.
+    // Im Sitzen ist nur sie zu sehen, im Laufen nur die berechnete Figur.
+    let sitM = null; const parts = g.children.slice(); if (cat) { sitM = prop('p_catst', { h: rr(0.4, 0.45) }); if (sitM) { if (!furSit) { furSit = MATS.fur.map.clone(); furSit.repeat.set(14, 14); furSit.needsUpdate = true; }
+        sitM.traverse((m) => { if (!m.isMesh) return; const fm = new THREE.MeshPhysicalMaterial({ map: furSit, color: new THREE.Color(col).multiplyScalar(pat === 1 ? 0.8 : 1), normalMap: m.material.normalMap, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.92, metalness: 0, sheen: 1, sheenRoughness: 0.6, sheenColor: new THREE.Color(0.3, 0.28, 0.25) }); m.material = fm; sitMats.push(fm); });
+        sitM.rotation.y = faceYaw('p_catst', sitM, true); sitM.visible = false; g.add(sitM); } }
+    const o = { kind, K, g, head, legs, tail, sitM, parts, idle: 9, x, z, yaw: rr(0, 6), st: 0, t: rr(1, 5), tx: 0, tz: 0, ph: 0, look: 0, lookT: 0, graze: 0, hp: 0, dead: false, fall: 0, side: 1 }; g.position.set(x, 0, z); g.rotation.y = o.yaw; beasts.push(o); return o; };
   if (!low || th === 'forest') { const list = th === 'city' ? ['cat', 'cat'] : th === 'forest' ? ['deer', 'deer', 'fox'] : []; let last = null;
     for (const kind of list) { let c0 = spot(); if (!c0) break; if (kind === 'deer' && last) { const x = last.x + rr(-2.5, 2.5), z = last.z + rr(-2.5, 2.5); if (!L.circleSolid(x, z, 0.6) && Math.hypot(x - last.x, z - last.z) > 1.2) c0 = [x, z]; } const o = beast(kind, c0[0], c0[1]); if (kind === 'deer') last = o; } }
   // Flucht: ein Ziel weg von der Gefahr, das auf gerader Linie frei erreichbar ist
@@ -945,7 +1008,7 @@ export function dress(L) {
     beams, // Lichtbahnen an Fenstern (für Prüfbilder)
     counts: { fires: fires.length, parts: [...chunks.values()].reduce((a, g) => a + g.children.length, 0), chunks: chunks.size, rats: rats.length, crows: crows.length, pigeons: pigeons.length, beasts: beasts.length, bats: bats.length, gliders: gliders.length, drips: drips.length, vents: vents.length, sparks: sparkers.length, sway: sway.length, flies: fliesAt.length, puddles: puddles.length },
     // Lärm (Schüsse, Explosionen) schreckt Tiere auf
-    animals: { flocks, pigeons, beasts, bats, gliders },
+    animals: { flocks, pigeons, beasts, bats, gliders, rats },
     // Druckwelle: kleine Tiere im Kern sterben, alle anderen flüchten
     blast(x, z, r) { const P = new THREE.Vector3();
       const kill = (p, y, an) => { if (an.dead || Math.hypot(p.x - x, p.z - z) > r * 0.6) return; an.dead = true; an.g.visible = false; P.set(p.x, y, p.z); FX.blood(P, { x: 0, y: 1, z: 0 }, 8, 0.7); FX.gibs(P, 2, 3, { x: 0, y: 1, z: 0 }, 0.3); };
@@ -1033,6 +1096,7 @@ export function dress(L) {
           if (L.solidWorld(x, z)) continue; const mx = x - o.x, mz = z - o.z; o.g.visible = true; o.g.position.set(x, y, z); if (mx * mx + mz * mz > 1e-7) o.g.rotation.set(0, Math.atan2(mx, mz), 0); o.x = x; o.y = y; o.z = z; const fb = Math.sin(t * 40 + o.ph) * 0.9; o.w[0].rotation.z = fb; o.w[1].rotation.z = -fb; } }
       // Katzen, Fuchs, Rehe: stehen, sehen sich um, äsen, schlendern, flüchten
       for (const o of beasts) { const g = o.g, K = o.K, hd = o.head, lg = o.legs;
+        if (o.sitM) { o.idle = o.st === 0 && !o.dead ? o.idle + dt : 0; const sit = o.idle > 1.2; if (sit !== o.sitM.visible) { o.sitM.visible = sit; for (const q of o.parts) q.visible = !sit; } }
         if (o.dead) { if (o.fall < 1) { o.fall = Math.min(1, o.fall + dt * 2.6); const e = o.fall * o.fall; g.rotation.set(0, o.yaw, e * 1.5 * o.side); g.position.y = e * K.w * 0.95; for (let i = 0; i < 4; i++) lg[i].rotation.x = (i < 2 ? 0.35 : -0.3) * e; hd.rotation.set(0.3 * e, 0, 0); } continue; }
         const dd = Math.hypot(o.x - pl.x, o.z - pl.z); if (dd > 60) { g.visible = false; continue; } g.visible = true; let sp = 0, gx = 0;
         if (o.st === 0) { o.t -= dt; o.graze -= dt; if (dd < K.R) bolt(o, pl.x, pl.z); else if (o.t <= 0) { o.t = rand(2.5, 7); o.lookT = rand(-0.9, 0.9); if (Math.random() < 0.5) { const a = rand(6.28), d = rand(1.5, 4), tx = o.x + Math.sin(a) * d, tz = o.z + Math.cos(a) * d; if (!L.circleSolid(tx, tz, K.r + 0.1) && !pit(tx, tz) && L.los(o.x, o.z, tx, tz)) { o.tx = tx; o.tz = tz; o.st = 2; } } else if (o.kind === 'deer') o.graze = rand(2, 4.5); } }
@@ -1042,6 +1106,8 @@ export function dress(L) {
         const run = o.st === 1 && sp > 0, amp = sp > 0 ? (run ? 0.85 : 0.42) : 0, k = Math.min(1, dt * 14); if (sp > 0) o.ph += dt * sp / (K.leg * (run ? 4.6 : 2.3)) * 6.283;
         for (let i = 0; i < 4; i++) { const off = run ? (i < 2 ? 0 : Math.PI) + (i & 1) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI); lg[i].rotation.x += (Math.sin(o.ph + off) * amp - lg[i].rotation.x) * k; }
         if (run) gx = Math.sin(o.ph) * 0.09; g.position.set(o.x, run ? Math.abs(Math.sin(o.ph)) * K.leg * 0.22 : 0, o.z); g.rotation.set(gx, o.yaw, 0);
+        // Katze: pendelt mit dem Schwanz
+        if (o.tail) { o.tail.rotation.y = Math.sin(t * 1.3 + o.x) * 0.24 + Math.sin(t * 3.1 + o.z) * 0.07; o.tail.rotation.x = Math.sin(t * 0.9 + o.z) * 0.08; }
         const gz = o.graze > 0 && o.st === 0; hd.rotation.x += ((gz ? 0.9 : run ? -0.15 : 0) - hd.rotation.x) * Math.min(1, dt * 4); hd.rotation.y += ((o.st === 0 && !gz ? o.lookT : 0) - hd.rotation.y) * Math.min(1, dt * 3); hd.position.y = hd.userData.y0 - (o.kind === 'deer' ? hd.rotation.x * 0.42 : 0); }
       // Stimmen: Vogelgezwitscher aus den Bäumen bei Tag, Käuzchen im Garten, Fledermäuse
       amb2 -= dt; if (amb2 <= 0) { amb2 = rand(3, 8);
@@ -1049,6 +1115,6 @@ export function dress(L) {
         else if (th === 'forest' && Math.random() < 0.3) { const a = rand(6.28); Audio.owl({ x: pl.x + Math.sin(a) * 18, y: 5, z: pl.z + Math.cos(a) * 18 }); }
         if (bats.length && Math.random() < 0.6) { const o = bats.find(o => o.g.visible && Math.hypot(o.x - pl.x, o.z - pl.z) < 12); if (o) Audio.batsq(o); } }
     },
-    dispose() { skyM.dispose(); batM.dispose(); for (const g of geos) g.dispose(); for (const o of rings) o.m.material.dispose(); for (const o of [...candles, ...wisps, ...fires.flatMap(fi => fi.sps)]) o.sp.material.dispose(); if (flies) flies.material.dispose(); },
+    dispose() { skyM.dispose(); batM.dispose(); for (const m of sitMats) m.dispose(); if (furSit) furSit.dispose(); for (const g of geos) g.dispose(); for (const o of rings) o.m.material.dispose(); for (const o of [...candles, ...wisps, ...fires.flatMap(fi => fi.sps)]) o.sp.material.dispose(); if (flies) flies.material.dispose(); },
   };
 }

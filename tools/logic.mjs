@@ -15,6 +15,7 @@ let fails = 0; const ok = (name, cond, extra = '') => { console.log((cond ? 'OK 
 await wait(() => window.__game && window.__game.G.level);
 await page.evaluate(() => { const s = document.createElement('script'); s.textContent = 'window.__q = "low"'; document.head.appendChild(s); });
 await page.click('[data-go="age"]');
+{ const frei = await page.evaluate(() => [...document.querySelectorAll('#chapters .chap')].map(b => !b.disabled)); ok('Kapitelmenü ohne Spielstand: Kapitel 1 und Eisenwerk wählbar, die übrigen gesperrt', frei.join() === 'true,false,false,false,false,true', JSON.stringify(frei)); }
 await page.click('[data-go="newgame"]'); await wait(() => window.__game.G.mode === 'brief');
 await page.click('[data-go="begin"]'); await wait(() => window.__game.G.mode === 'play');
 
@@ -67,6 +68,9 @@ ok('Kapitel 1 ist der Schlossplatz', await page.evaluate(() => window.__game.G.l
 await page.evaluate(() => { const W = window.__game.Weapons; W.state.shotgun.owned = false; window.__game.G.player.hp = 1e6; });
 const city = await page.evaluate(() => { const L = window.__game.G.level, c = L.dress.counts; return { fires: c.fires, crows: c.crows, puddles: c.puddles, solid: L.circleSolid(L.start.x, L.start.z, 0.3), stuck: L.props.some(p => p.solid && Math.hypot(p.x - L.start.x, p.z - L.start.z) < p.r + 0.4), path: (L.updateFlow(L.start.x, L.start.z), ['x', 'R', 'E'].map(ch => { for (let r = 0; r < L.h; r++) for (let cc = 0; cc < L.w; cc++) if (L.def.map[r][cc] === ch) return L.flowAt(cc, ch === 'R' ? r + 1 : r); return -2; })) }; });
 ok('Schlossplatz: Ausstattung, Start frei, Karte und Tor erreichbar', city.fires >= 1 && city.crows > 0 && !city.solid && !city.stuck && city.path[0] >= 0 && city.path[1] >= 0, JSON.stringify(city));
+{ const t = await page.evaluate(async () => { const A = window.__game.G.level.dress.animals, tex = (g) => { let n = 0, m = 0; g.traverse(o => { if (o.isMesh && o.visible) { n += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; if (o.material.map) m++; } }); return [Math.round(n), m]; }; await new Promise(r => setTimeout(r, 2500));
+    const c = A.beasts.find(o => o.kind === 'cat'); return { ratten: A.rats.length, ratte: tex(A.rats[0].g), katzen: A.beasts.filter(o => o.kind === 'cat').length, sitzt: !!(c && c.sitM && c.sitM.visible), teile: c ? c.parts.filter(q => q.visible).length : -1 }; });
+  ok('Tiere: Ratten sind gescannte Modelle, eine ruhende Katze sitzt als gescannte Figur', t.ratten > 0 && t.ratte[0] > 1500 && t.ratte[1] > 0 && (t.katzen === 0 || (t.sitzt && t.teile === 0)), JSON.stringify(t)); }
 // Springen: Leertaste hebt ab, ohne zu schießen; im Sprung lässt sich eine Kiste erklimmen, vom Boden aus nicht
 const jump = await page.evaluate(async () => { const g = window.__game, G = g.G, pl = G.player, L = G.level, s0 = G.stats.shots; let top = 0;
   window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true })); window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space', bubbles: true }));

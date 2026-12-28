@@ -5,7 +5,7 @@ import { G } from './state.js';
 import { loadGLB } from './skinned.js';
 
 const NAMES = ['p_crate1', 'p_crate2', 'p_barrel', 'p_bin', 'p_barrier', 'p_bag', 'p_box', 'p_stump', 'p_rock', 'p_fern', 'p_shrub', 'p_log', 'p_fir1', 'p_fir2', 'p_fir3', 'p_tree', 'p_tree2', 'p_tree3', 'p_treeb', 'p_treeb2', 'p_treec', 'p_treec2', 'p_firs', 'p_laub1', 'p_laub2', 'p_laub3',
-  'p_wheel', 'p_bed', 'p_crutch', 'p_medbox', 'p_shelf', 'p_desk', 'p_drawer', 'p_micro', 'p_chem', 'p_ext', 'p_cart', 'p_truck', 'p_stool', 'p_gen', 'p_propane', 'p_sign', 'p_nettle', 'p_weed', 'p_shrub2'];
+  'p_wheel', 'p_bed', 'p_crutch', 'p_medbox', 'p_shelf', 'p_desk', 'p_drawer', 'p_micro', 'p_chem', 'p_ext', 'p_cart', 'p_truck', 'p_stool', 'p_gen', 'p_propane', 'p_sign', 'p_nettle', 'p_weed', 'p_shrub2', 'p_rat', 'p_catst'];
 const MODELS = {}; let wait = null;
 
 export function loadProps() {

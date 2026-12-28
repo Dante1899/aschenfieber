@@ -151,7 +151,8 @@ export const LEVELS = [
   {
     // Werksgelände in Laufach: Raster, Gebäude, Bodenarten und Baumbestand stammen aus dem amtlichen 3D-Gebäudemodell und den amtlichen Luftbildern, siehe tools/laufach.py.
     // Der Ort ist echt, die Geschichte erfunden: Das Werk ist nur Schauplatz, mit dem Ausbruch hat es nichts zu tun.
-    id: 'works', tod: true, theme: 'city', face: -Math.PI / 2, over: { door: 'rust', step: 'concrete' },
+    // open: im Kapitelmenü von Anfang an wählbar
+    id: 'works', open: true, tod: true, theme: 'city', face: -Math.PI / 2, over: { door: 'rust', step: 'concrete' },
     title: 'Eisenwerk', chapter: 'Kapitel 6', sub: 'Laufach im Spessart · Hauptstraße · Tag 2 des Ausbruchs',
     brief: 'Der Hubschrauber kommt nicht weit. Über dem Spessart fällt die Treibstoffanzeige, und im Maintal brennt jeder Landeplatz. Der Pilot setzt dich auf der Hauptstraße von Laufach ab und dreht ab, solange er noch kann. Am Bahndamm hinter dem Eisenwerk wartet der letzte Evakuierungszug, und er wartet nicht lange. Die Straßen nach Süden sind gesperrt. Der einzige Weg führt mitten durch das Werk: durch das Haupttor in den Hof, über den Bach und am Schrottplatz entlang zu den Gleisen. Die Frühschicht ist nie nach Hause gegangen. Das Tor am Bach hat der Werkschutz verriegelt, und seine Torkarte liegt irgendwo im Hof.',
     map: LAUFACH_MAP, ground: LAUFACH_GROUND, geo: LAUFACH_GEO,

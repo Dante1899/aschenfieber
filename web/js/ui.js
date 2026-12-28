@@ -26,7 +26,7 @@ export const UI = {
   setDiff(k) { G.diffKey = k; store('diff', k); document.querySelectorAll('.diff').forEach(b => b.classList.toggle('sel', b.dataset.k === k)); },
   chapters() {
     const box = $('chapters'), prog = store('progress') || 0; box.innerHTML = '';
-    LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.className = 'chap'; b.disabled = i > prog; b.innerHTML = `<i>${L.chapter}</i><b>${L.title}</b>`; b.addEventListener('click', () => { Audio.init(); Audio.ui(); this.handlers.start(i); }); box.appendChild(b); });
+    LEVELS.forEach((L, i) => { const b = document.createElement('button'); b.className = 'chap'; b.disabled = i > prog && !L.open; b.innerHTML = `<i>${L.chapter}</i><b>${L.title}</b>`; b.addEventListener('click', () => { Audio.init(); Audio.ui(); this.handlers.start(i); }); box.appendChild(b); });
     $('btn-continue').hidden = prog === 0; $('btn-continue').textContent = prog > 0 ? `Fortsetzen: ${LEVELS[Math.min(prog, LEVELS.length - 1)].title}` : 'Fortsetzen';
   },
   show(name) {
